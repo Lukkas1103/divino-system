@@ -5,10 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../context/ToastContext";
 import { DashboardPage } from "../pages/DashboardPage";
 import { LoginPage } from "../pages/LoginPage";
+import { analyzeOrderPendency } from "../pages/OrdersPage";
 import { QueuePage } from "../pages/QueuePage";
 import { StockPage } from "../pages/StockPage";
 import { api } from "../lib/api";
-import { buildChickenObservation, parseChickenObservation } from "../lib/chickenCut";
+import {
+  buildChickenObservation,
+  getInitialCut,
+  getProductCutRule,
+  parseChickenObservation,
+} from "../lib/chickenCut";
+import { isOrderDueForPrep } from "../components/PrepAlarmMonitor";
 
 const mockLogin = vi.fn();
 
@@ -135,7 +142,7 @@ describe("Operational pages", () => {
     );
   });
 
-  it("formats and parses Inteiro / Cortado chicken observations", () => {
+  it("formats and parses Inteiro / Cortado chicken and sausage observations", () => {
     expect(buildChickenObservation(true, "Cortado", "")).toBe("Cortado");
     expect(buildChickenObservation(true, "Inteiro", "Bem passado")).toBe(
       "Inteiro · Bem passado"
@@ -144,6 +151,122 @@ describe("Operational pages", () => {
       cut: "Cortado",
       extraNote: "Sem farofa",
     });
+
+    // Frango: obrigatório escolher (inicia null)
+    expect(
+      getProductCutRule({ nome: "Frango Assado", tipo_estoque: "frango" })
+    ).toBe("mandatory");
+    expect(
+      getInitialCut({ nome: "Frango Assado", tipo_estoque: "frango" })
+    ).toBeNull();
+
+    // Linguiça: inteira por padrão
+    expect(
+      getProductCutRule({ nome: "Porção de Linguiça", tipo_estoque: "geral" })
+    ).toBe("default_inteiro");
+    expect(
+      getInitialCut({ nome: "Porção de Linguiça", tipo_estoque: "geral" })
+    ).toBe("Inteiro");
+
+    // Outros itens: sem seletor Inteiro/Cortado
+    expect(
+      getProductCutRule({ nome: "Feijão Tropeiro", tipo_estoque: "geral" })
+    ).toBe("none");
+  });
+
+  it("detects when a confirmed order reaches its preparation start time for the alarm", () => {
+    const now = Date.parse("2026-11-29T19:30:00-03:00");
+    expect(
+      isOrderDueForPrep(
+        {
+          id: "1",
+          numero: 10,
+          tipo_entrega: "delivery",
+          status: "confirmado",
+          horario_agendado: "2026-11-29T20:00:00-03:00",
+          horario_previsto_preparacao: "2026-11-29T19:30:00-03:00",
+          endereco_entrega: "Rua A",
+          observacoes: null,
+        },
+        now
+      )
+    ).toBe(true);
+
+    expect(
+      isOrderDueForPrep(
+        {
+          id: "2",
+          numero: 11,
+          tipo_entrega: "delivery",
+          status: "confirmado",
+          horario_agendado: "2026-11-29T20:30:00-03:00",
+          horario_previsto_preparacao: "2026-11-29T20:00:00-03:00",
+          endereco_entrega: "Rua B",
+          observacoes: null,
+        },
+        now
+      )
+    ).toBe(false);
+  });
+
+  it("classifies active or unpaid orders into top cards and paid departed/concluded/cancelled orders into bottom list", () => {
+    const baseOrder = {
+      id: "o-1",
+      numero: 1,
+      cliente_id: null,
+      origem: "presencial" as const,
+      tipo_entrega: "delivery" as const,
+      endereco_entrega: "Rua A, 10",
+      horario_agendado: null,
+      taxa_entrega: "5.00",
+      valor_total: "50.00",
+      observacoes: null,
+      criado_em: "2026-11-29T20:00:00-03:00",
+      confirmado_em: "2026-11-29T20:00:00-03:00",
+      inicio_preparacao_em: null,
+      cancelado_em: null,
+    };
+
+    // Confirmado (mesmo já pago) fica no card quadrado do topo esperando preparo
+    expect(
+      analyzeOrderPendency({
+        ...baseOrder,
+        status: "confirmado",
+        valor_pago: "50.00",
+      }).needsTopCard
+    ).toBe(true);
+
+    // Saiu para entrega MAS ainda falta pagamento -> fica no card quadrado do topo!
+    const unpaidDeparted = analyzeOrderPendency({
+      ...baseOrder,
+      status: "saiu_para_entrega",
+      valor_pago: "0.00",
+    });
+    expect(unpaidDeparted.needsTopCard).toBe(true);
+    expect(unpaidDeparted.hasPaymentPending).toBe(true);
+
+    // Saiu para entrega ou Concluído já quitado -> vai para a lista compacta abaixo!
+    expect(
+      analyzeOrderPendency({
+        ...baseOrder,
+        status: "saiu_para_entrega",
+        valor_pago: "50.00",
+      }).needsTopCard
+    ).toBe(false);
+    expect(
+      analyzeOrderPendency({
+        ...baseOrder,
+        status: "concluido",
+        valor_pago: "50.00",
+      }).needsTopCard
+    ).toBe(false);
+    expect(
+      analyzeOrderPendency({
+        ...baseOrder,
+        status: "cancelado",
+        valor_pago: "0.00",
+      }).needsTopCard
+    ).toBe(false);
   });
 
   it("renders full order details (customer, items, cut, delivery fee, total) on QueuePage", async () => {

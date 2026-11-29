@@ -7,7 +7,9 @@ import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
 import {
   buildChickenObservation,
-  isChickenProduct,
+  getInitialCut,
+  getProductCutRule,
+  hasCutSelector,
   type ChickenCut,
 } from "../lib/chickenCut";
 import { buildTodaySaoPauloISO } from "../lib/datetime";
@@ -28,7 +30,7 @@ import type {
 interface DraftCartItem {
   product: Product;
   quantidade: number;
-  cut: ChickenCut;
+  cut: ChickenCut | null;
   observacoes: string;
 }
 
@@ -156,13 +158,14 @@ export function NewOrderPage() {
         delete clone[product.id];
         return clone;
       }
-      const defaultCut = preferredCutByProduct[product.id] ?? "Inteiro";
+      const initialCut =
+        preferredCutByProduct[product.id] ?? getInitialCut(product);
       return {
         ...prev,
         [product.id]: {
           product,
           quantidade: nextQty,
-          cut: existing?.cut ?? defaultCut,
+          cut: existing ? existing.cut : initialCut,
           observacoes: existing?.observacoes ?? "",
         },
       };
@@ -242,6 +245,16 @@ export function NewOrderPage() {
       return;
     }
 
+    const missingChickenCut = cartItems.find(
+      (item) => getProductCutRule(item.product) === "mandatory" && !item.cut
+    );
+    if (missingChickenCut) {
+      setSubmitError(
+        `Selecione obrigatoriamente se o frango é Inteiro ou Cortado no item "${missingChickenCut.product.nome}".`
+      );
+      return;
+    }
+
     if (deliveryFeeDecimal === null) {
       setSubmitError("Informe uma taxa de entrega válida (ex.: 5,00).");
       return;
@@ -276,7 +289,7 @@ export function NewOrderPage() {
           produto_id: item.product.id,
           quantidade: item.quantidade,
           observacoes: buildChickenObservation(
-            isChickenProduct(item.product),
+            hasCutSelector(item.product),
             item.cut,
             item.observacoes
           ),
@@ -334,11 +347,10 @@ export function NewOrderPage() {
                 <label className="mb-1.5 block text-sm font-semibold text-stone-800">
                   Origem do pedido
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {(
                     [
                       { value: "presencial", label: "Balcão" },
-                      { value: "telefone", label: "Telefone" },
                       { value: "whatsapp", label: "WhatsApp" },
                     ] as const
                   ).map((opt) => (
@@ -346,7 +358,7 @@ export function NewOrderPage() {
                       key={opt.value}
                       type="button"
                       onClick={() => setOrigem(opt.value)}
-                      className={`min-h-11 rounded-xl border px-2 py-2 text-xs font-bold transition sm:text-sm ${
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
                         origem === opt.value
                           ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
                           : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
@@ -551,17 +563,23 @@ export function NewOrderPage() {
                   const stock = stockByProduct.get(product.id);
                   const currentItem = cart[product.id];
                   const qty = currentItem?.quantidade ?? 0;
-                  const chicken = isChickenProduct(product);
-                  const activeCut =
-                    currentItem?.cut ?? preferredCutByProduct[product.id] ?? "Inteiro";
+                  const cutRule = getProductCutRule(product);
+                  const showCutSelector = cutRule !== "none";
+                  const activeCut = currentItem
+                    ? currentItem.cut
+                    : preferredCutByProduct[product.id] ?? getInitialCut(product);
+                  const missingMandatoryCut =
+                    qty > 0 && cutRule === "mandatory" && !activeCut;
 
                   return (
                     <div
                       key={product.id}
                       className={`rounded-2xl border p-3.5 transition ${
-                        qty > 0
-                          ? "border-[#9A3412]/50 bg-orange-50/40"
-                          : "border-stone-200 bg-white"
+                        missingMandatoryCut
+                          ? "border-amber-400 bg-amber-50/50"
+                          : qty > 0
+                            ? "border-[#9A3412]/50 bg-orange-50/40"
+                            : "border-stone-200 bg-white"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -608,13 +626,22 @@ export function NewOrderPage() {
                         </div>
                       </div>
 
-                      {/* Seletor retangular Inteiro / Cortado para Frango */}
-                      {chicken ? (
+                      {/* Seletor retangular Inteiro / Cortado (apenas Frango e Linguiça) */}
+                      {showCutSelector ? (
                         <div className="mt-3 border-t border-stone-200/80 pt-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-stone-700">
-                              Como preparar o frango:
-                            </span>
+                            <div>
+                              <span className="text-xs font-semibold text-stone-700">
+                                {cutRule === "mandatory"
+                                  ? "Corte do frango (obrigatório) *:"
+                                  : "Preparo da linguiça (padrão inteira):"}
+                              </span>
+                              {missingMandatoryCut ? (
+                                <p className="text-[11px] font-bold text-amber-800">
+                                  Marque se o frango é Inteiro ou Cortado
+                                </p>
+                              ) : null}
+                            </div>
                             <div className="grid min-w-52 grid-cols-2 gap-2">
                               {(["Inteiro", "Cortado"] as const).map((cutOption) => {
                                 const selected = activeCut === cutOption;
@@ -626,7 +653,9 @@ export function NewOrderPage() {
                                     className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
                                       selected
                                         ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
-                                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                                        : missingMandatoryCut
+                                          ? "border-amber-400 bg-white text-stone-800 hover:bg-amber-50"
+                                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                                     }`}
                                   >
                                     {cutOption}
@@ -644,7 +673,7 @@ export function NewOrderPage() {
                           value={currentItem.observacoes}
                           onChange={(e) => updateItemObs(product.id, e.target.value)}
                           placeholder={
-                            chicken
+                            showCutSelector
                               ? "Observação adicional do item (ex.: bem passado, sem farofa)..."
                               : "Observação do item (opcional)..."
                           }
@@ -671,8 +700,9 @@ export function NewOrderPage() {
             ) : (
               <ul className="divide-y divide-stone-100 text-sm">
                 {cartItems.map((item) => {
+                  const rule = getProductCutRule(item.product);
                   const fullObs = buildChickenObservation(
-                    isChickenProduct(item.product),
+                    rule !== "none",
                     item.cut,
                     item.observacoes
                   );
@@ -687,6 +717,10 @@ export function NewOrderPage() {
                         </p>
                         {fullObs ? (
                           <p className="text-xs font-medium text-[#9A3412]">{fullObs}</p>
+                        ) : rule === "mandatory" ? (
+                          <p className="text-xs font-bold text-amber-700">
+                            Escolha Inteiro ou Cortado *
+                          </p>
                         ) : null}
                       </div>
                       <span className="tabular-nums font-bold text-stone-800">

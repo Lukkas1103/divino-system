@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Bike,
   Clock,
   Edit3,
   Flame,
   MapPin,
   Phone,
   RefreshCw,
+  Store,
   User,
   UtensilsCrossed,
 } from "lucide-react";
 import { EmptyState, ErrorBanner } from "../components/States";
 import {
-  DeliveryBadge,
   getOriginLabel,
   OrderStatusBadge,
 } from "../components/StatusBadge";
@@ -20,7 +21,7 @@ import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
 import { formatTimeBR, minutesUntil } from "../lib/datetime";
 import { formatBRL, multiplyDecimalString, subtractCents } from "../lib/money";
-import type { QueueEntry } from "../types/api";
+import type { DeliveryType, QueueEntry } from "../types/api";
 
 function getNextAction(entry: QueueEntry): {
   label: string;
@@ -45,6 +46,7 @@ function getNextAction(entry: QueueEntry): {
 export function QueuePage() {
   const { showToast } = useToast();
   const [entries, setEntries] = useState<QueueEntry[]>([]);
+  const [deliveryFilter, setDeliveryFilter] = useState<"all" | DeliveryType>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -75,6 +77,26 @@ export function QueuePage() {
     }, 20000);
     return () => window.clearInterval(timer);
   }, [loadQueue]);
+
+  const counts = useMemo(() => {
+    let delivery = 0;
+    let retirada = 0;
+    for (const e of entries) {
+      if (e.tipo_entrega === "delivery") {
+        delivery++;
+      } else {
+        retirada++;
+      }
+    }
+    return { total: entries.length, delivery, retirada };
+  }, [entries]);
+
+  const filteredEntries = useMemo(() => {
+    if (deliveryFilter === "all") {
+      return entries;
+    }
+    return entries.filter((e) => e.tipo_entrega === deliveryFilter);
+  }, [entries, deliveryFilter]);
 
   async function handleAdvance(entry: QueueEntry) {
     const next = getNextAction(entry);
@@ -119,10 +141,49 @@ export function QueuePage() {
         </button>
       </div>
 
+      {/* Filtro rápido Delivery vs Retirada */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setDeliveryFilter("all")}
+          className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-1.5 text-sm font-bold transition ${
+            deliveryFilter === "all"
+              ? "border-[#9A3412] bg-[#9A3412] text-white"
+              : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+          }`}
+        >
+          Todos ({counts.total})
+        </button>
+        <button
+          type="button"
+          onClick={() => setDeliveryFilter("delivery")}
+          className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-1.5 text-sm font-bold transition ${
+            deliveryFilter === "delivery"
+              ? "border-amber-600 bg-amber-500 text-stone-950"
+              : "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+          }`}
+        >
+          <Bike className="h-4 w-4" />
+          Entrega / Delivery ({counts.delivery})
+        </button>
+        <button
+          type="button"
+          onClick={() => setDeliveryFilter("retirada")}
+          className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-1.5 text-sm font-bold transition ${
+            deliveryFilter === "retirada"
+              ? "border-emerald-700 bg-emerald-700 text-white"
+              : "border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100"
+          }`}
+        >
+          <Store className="h-4 w-4" />
+          Retirada na Loja ({counts.retirada})
+        </button>
+      </div>
+
       {error ? <ErrorBanner message={error} onRetry={() => void loadQueue(true)} /> : null}
 
       {loading ? (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           {[1, 2, 3, 4].map((skeleton) => (
             <div
               key={skeleton}
@@ -130,15 +191,15 @@ export function QueuePage() {
             />
           ))}
         </div>
-      ) : entries.length === 0 ? (
+      ) : filteredEntries.length === 0 ? (
         <EmptyState
-          title="Fila vazia no momento"
+          title="Nenhum pedido na fila com este filtro"
           description="Todos os pedidos ativos já foram concluídos ou ainda não há pedidos confirmados."
           icon={<Flame className="h-9 w-9" />}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {entries.map((entry) => {
+          {filteredEntries.map((entry) => {
             const next = getNextAction(entry);
             const minsToPrep = minutesUntil(entry.horario_previsto_preparacao);
             const lockedBySchedule =
@@ -151,184 +212,215 @@ export function QueuePage() {
             const paidStr = entry.valor_pago ?? "0.00";
             const feeStr = entry.taxa_entrega ?? "0.00";
             const remainingCents = subtractCents(totalStr, paidStr);
+            const isDelivery = entry.tipo_entrega === "delivery";
 
             return (
               <article
                 key={entry.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+                className={`flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs ${
+                  isDelivery
+                    ? "border-l-4 border-l-amber-500"
+                    : "border-l-4 border-l-emerald-600"
+                }`}
               >
-                <div className="space-y-3.5">
-                  {/* Topo do Card: Número, Status, Tipo de Entrega e Links */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums text-xl font-extrabold text-stone-900">
-                        #{entry.numero}
+                <div>
+                  {/* Faixa visual clara: DELIVERY vs RETIRADA */}
+                  <div
+                    className={`flex items-center justify-between px-4 py-2 text-xs font-extrabold uppercase tracking-wider ${
+                      isDelivery
+                        ? "bg-amber-100/90 text-amber-950"
+                        : "bg-emerald-100/90 text-emerald-950"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {isDelivery ? (
+                        <>
+                          <Bike className="h-4 w-4" />
+                          ENTREGA (DELIVERY)
+                        </>
+                      ) : (
+                        <>
+                          <Store className="h-4 w-4" />
+                          RETIRADA NO BALCÃO
+                        </>
+                      )}
+                    </span>
+                    {entry.origem ? (
+                      <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-stone-800">
+                        {getOriginLabel(entry.origem)}
                       </span>
-                      <OrderStatusBadge status={entry.status} />
-                      <DeliveryBadge type={entry.tipo_entrega} />
-                      {entry.origem ? (
-                        <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
-                          {getOriginLabel(entry.origem)}
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-3.5 p-5 pb-0">
+                    {/* Topo do Card: Número, Status e Links */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums text-xl font-extrabold text-stone-900">
+                          #{entry.numero}
+                        </span>
+                        <OrderStatusBadge status={entry.status} />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Link
+                          to={`/pedidos/${entry.id}?editar=1`}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-stone-700 hover:text-[#9A3412]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Editar
+                        </Link>
+                        <Link
+                          to={`/pedidos/${entry.id}`}
+                          className="text-sm font-semibold text-[#9A3412] hover:underline"
+                        >
+                          Ver detalhes
+                        </Link>
+                      </div>
+                    </div>
+
+                    {/* Cliente */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm">
+                      <div className="flex items-center gap-2 font-bold text-stone-900">
+                        <User className="h-4 w-4 text-[#9A3412]" />
+                        <span>{entry.cliente_nome || "Cliente não informado"}</span>
+                      </div>
+                      {entry.cliente_telefone ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
+                          <Phone className="h-3.5 w-3.5" />
+                          {entry.cliente_telefone}
                         </span>
                       ) : null}
                     </div>
-                    <div className="flex items-center gap-3">
-                      <Link
-                        to={`/pedidos/${entry.id}?editar=1`}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-stone-700 hover:text-[#9A3412]"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        Editar
-                      </Link>
-                      <Link
-                        to={`/pedidos/${entry.id}`}
-                        className="text-sm font-semibold text-[#9A3412] hover:underline"
-                      >
-                        Ver detalhes
-                      </Link>
-                    </div>
-                  </div>
 
-                  {/* Cliente */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm">
-                    <div className="flex items-center gap-2 font-bold text-stone-900">
-                      <User className="h-4 w-4 text-[#9A3412]" />
-                      <span>{entry.cliente_nome || "Cliente não informado"}</span>
-                    </div>
-                    {entry.cliente_telefone ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
-                        <Phone className="h-3.5 w-3.5" />
-                        {entry.cliente_telefone}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* Horários */}
-                  <div className="flex flex-wrap gap-2.5 text-sm">
-                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-stone-100 px-2.5 py-1 text-stone-800">
-                      <Clock className="h-4 w-4 text-stone-500" />
-                      <span className="font-medium">Preparo:</span>
-                      <strong className="tabular-nums">
-                        {entry.horario_previsto_preparacao
-                          ? formatTimeBR(entry.horario_previsto_preparacao)
-                          : "Imediato"}
-                      </strong>
-                    </div>
-
-                    {entry.horario_agendado ? (
-                      <div className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-amber-950">
-                        <span className="font-medium">Agendado:</span>
+                    {/* Horários */}
+                    <div className="flex flex-wrap gap-2.5 text-sm">
+                      <div className="inline-flex items-center gap-1.5 rounded-lg bg-stone-100 px-2.5 py-1 text-stone-800">
+                        <Clock className="h-4 w-4 text-stone-500" />
+                        <span className="font-medium">Preparo:</span>
                         <strong className="tabular-nums">
-                          {formatTimeBR(entry.horario_agendado)}
+                          {entry.horario_previsto_preparacao
+                            ? formatTimeBR(entry.horario_previsto_preparacao)
+                            : "Imediato"}
                         </strong>
                       </div>
-                    ) : null}
-                  </div>
 
-                  {/* Itens solicitados */}
-                  <div className="rounded-xl border border-stone-200 bg-white p-3">
-                    <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
-                      <UtensilsCrossed className="h-3.5 w-3.5 text-[#9A3412]" />
-                      Itens solicitados
-                    </p>
-                    {items.length === 0 ? (
-                      <p className="text-xs text-stone-500">Sem itens detalhados</p>
-                    ) : (
-                      <ul className="divide-y divide-stone-100 text-sm">
-                        {items.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex flex-wrap items-start justify-between gap-2 py-1.5 first:pt-0 last:pb-0"
-                          >
-                            <div className="space-y-0.5">
-                              <span className="font-bold text-stone-900">
-                                {item.quantidade}x {item.produto_nome}
+                      {entry.horario_agendado ? (
+                        <div className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-amber-950">
+                          <span className="font-medium">Agendado:</span>
+                          <strong className="tabular-nums">
+                            {formatTimeBR(entry.horario_agendado)}
+                          </strong>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Itens solicitados */}
+                    <div className="rounded-xl border border-stone-200 bg-white p-3">
+                      <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
+                        <UtensilsCrossed className="h-3.5 w-3.5 text-[#9A3412]" />
+                        Itens solicitados
+                      </p>
+                      {items.length === 0 ? (
+                        <p className="text-xs text-stone-500">Sem itens detalhados</p>
+                      ) : (
+                        <ul className="divide-y divide-stone-100 text-sm">
+                          {items.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex flex-wrap items-start justify-between gap-2 py-1.5 first:pt-0 last:pb-0"
+                            >
+                              <div className="space-y-0.5">
+                                <span className="font-bold text-stone-900">
+                                  {item.quantidade}x {item.produto_nome}
+                                </span>
+                                {item.observacoes ? (
+                                  <div>
+                                    <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#9A3412]">
+                                      {item.observacoes}
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+                              <span className="tabular-nums text-xs font-bold text-stone-700">
+                                {formatBRL(
+                                  multiplyDecimalString(item.preco_unitario, item.quantidade)
+                                )}
                               </span>
-                              {item.observacoes ? (
-                                <div>
-                                  <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#9A3412]">
-                                    {item.observacoes}
-                                  </span>
-                                </div>
-                              ) : null}
-                            </div>
-                            <span className="tabular-nums text-xs font-bold text-stone-700">
-                              {formatBRL(
-                                multiplyDecimalString(item.preco_unitario, item.quantidade)
-                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {/* Endereço e Observações gerais */}
+                    {entry.endereco_entrega ? (
+                      <p className="flex items-start gap-2 rounded-xl bg-amber-50/70 px-3 py-2 text-sm text-stone-800">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+                        <span>
+                          <strong className="font-bold">Endereço:</strong>{" "}
+                          {entry.endereco_entrega}
+                        </span>
+                      </p>
+                    ) : null}
+
+                    {entry.observacoes ? (
+                      <p className="rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700">
+                        <strong className="font-semibold">Obs. do pedido:</strong>{" "}
+                        {entry.observacoes}
+                      </p>
+                    ) : null}
+
+                    {/* Resumo financeiro */}
+                    {entry.valor_total !== undefined ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2 text-xs">
+                        <div className="space-x-3 text-stone-600">
+                          {isDelivery ? (
+                            <span>
+                              Entrega:{" "}
+                              <strong className="tabular-nums text-stone-900">
+                                {formatBRL(feeStr)}
+                              </strong>
                             </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Endereço e Observações gerais */}
-                  {entry.endereco_entrega ? (
-                    <p className="flex items-start gap-2 text-sm text-stone-700">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#9A3412]" />
-                      <span>
-                        <strong className="font-semibold">Entrega:</strong>{" "}
-                        {entry.endereco_entrega}
-                      </span>
-                    </p>
-                  ) : null}
-
-                  {entry.observacoes ? (
-                    <p className="rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700">
-                      <strong className="font-semibold">Obs. do pedido:</strong>{" "}
-                      {entry.observacoes}
-                    </p>
-                  ) : null}
-
-                  {/* Resumo financeiro */}
-                  {entry.valor_total !== undefined ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2 text-xs">
-                      <div className="space-x-3 text-stone-600">
-                        {entry.tipo_entrega === "delivery" ? (
+                          ) : null}
                           <span>
-                            Entrega:{" "}
-                            <strong className="tabular-nums text-stone-900">
-                              {formatBRL(feeStr)}
+                            Total:{" "}
+                            <strong className="tabular-nums text-sm font-extrabold text-stone-900">
+                              {formatBRL(totalStr)}
                             </strong>
                           </span>
-                        ) : null}
-                        <span>
-                          Total:{" "}
-                          <strong className="tabular-nums text-sm font-extrabold text-stone-900">
-                            {formatBRL(totalStr)}
-                          </strong>
+                        </div>
+                        <span
+                          className={`tabular-nums font-bold ${
+                            remainingCents <= 0 ? "text-emerald-700" : "text-amber-800"
+                          }`}
+                        >
+                          {remainingCents <= 0
+                            ? `Pago (${formatBRL(paidStr)})`
+                            : `Pago ${formatBRL(paidStr)} · Falta ${formatBRL(remainingCents)}`}
                         </span>
                       </div>
-                      <span
-                        className={`tabular-nums font-bold ${
-                          remainingCents <= 0 ? "text-emerald-700" : "text-amber-800"
-                        }`}
-                      >
-                        {remainingCents <= 0
-                          ? `Pago (${formatBRL(paidStr)})`
-                          : `Pago ${formatBRL(paidStr)} · Falta ${formatBRL(remainingCents)}`}
-                      </span>
-                    </div>
-                  ) : null}
+                    ) : null}
 
-                  {lockedBySchedule ? (
-                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                      Aguardando janela de 30 min (faltam cerca de {minsToPrep} min para liberar preparo).
-                    </p>
-                  ) : null}
+                    {lockedBySchedule ? (
+                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                        Aguardando janela de 30 min (faltam cerca de {minsToPrep} min para liberar preparo).
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
 
-                {next ? (
-                  <button
-                    type="button"
-                    disabled={busyId === entry.id || lockedBySchedule}
-                    onClick={() => void handleAdvance(entry)}
-                    className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-xs transition hover:bg-[#7C2D12] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
-                  >
-                    {busyId === entry.id ? "Atualizando..." : next.label}
-                  </button>
-                ) : null}
+                <div className="px-5 pb-5">
+                  {next ? (
+                    <button
+                      type="button"
+                      disabled={busyId === entry.id || lockedBySchedule}
+                      onClick={() => void handleAdvance(entry)}
+                      className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-xs transition hover:bg-[#7C2D12] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                    >
+                      {busyId === entry.id ? "Atualizando..." : next.label}
+                    </button>
+                  ) : null}
+                </div>
               </article>
             );
           })}

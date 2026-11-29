@@ -23,7 +23,9 @@ import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
 import {
   buildChickenObservation,
-  isChickenProduct,
+  getInitialCut,
+  getProductCutRule,
+  hasCutSelector,
   parseChickenObservation,
   type ChickenCut,
 } from "../lib/chickenCut";
@@ -77,12 +79,12 @@ export function OrderDetailPage() {
   const [addItemOpen, setAddItemOpen] = useState(false);
   const [newItemProductId, setNewItemProductId] = useState("");
   const [newItemQty, setNewItemQty] = useState("1");
-  const [newItemCut, setNewItemCut] = useState<ChickenCut>("Inteiro");
+  const [newItemCut, setNewItemCut] = useState<ChickenCut | null>(null);
   const [newItemObs, setNewItemObs] = useState("");
 
   // Editar observação / corte de um item existente
   const [editingItem, setEditingItem] = useState<OrderItem | null>(null);
-  const [editItemCut, setEditItemCut] = useState<ChickenCut>("Inteiro");
+  const [editItemCut, setEditItemCut] = useState<ChickenCut | null>(null);
   const [editItemObs, setEditItemObs] = useState("");
 
   // Cancelamento com confirmação
@@ -213,6 +215,12 @@ export function OrderDetailPage() {
     [products, newItemProductId]
   );
 
+  function handleSelectNewProduct(productId: string) {
+    setNewItemProductId(productId);
+    const prod = products.find((p) => p.id === productId);
+    setNewItemCut(prod ? getInitialCut(prod) : null);
+  }
+
   async function handleAddItem(event: FormEvent) {
     event.preventDefault();
     if (!order || !newItemProductId) {
@@ -223,8 +231,12 @@ export function OrderDetailPage() {
       showToast("Quantidade deve ser maior que zero.", "error");
       return;
     }
-    const isChicken = selectedNewProduct ? isChickenProduct(selectedNewProduct) : false;
-    const obs = buildChickenObservation(isChicken, newItemCut, newItemObs);
+    const rule = selectedNewProduct ? getProductCutRule(selectedNewProduct) : "none";
+    if (rule === "mandatory" && !newItemCut) {
+      showToast("Selecione obrigatoriamente se o frango é Inteiro ou Cortado.", "error");
+      return;
+    }
+    const obs = buildChickenObservation(rule !== "none", newItemCut, newItemObs);
 
     setBusyAction("add-item");
     try {
@@ -235,7 +247,7 @@ export function OrderDetailPage() {
       });
       setAddItemOpen(false);
       setNewItemQty("1");
-      setNewItemCut("Inteiro");
+      setNewItemCut(null);
       setNewItemObs("");
       await loadOrder();
       showToast("Item adicionado ao pedido.", "success");
@@ -262,10 +274,16 @@ export function OrderDetailPage() {
     }
   }
 
+  function resolveItemProductInfo(item: OrderItem) {
+    const prod = products.find((p) => p.id === item.produto_id);
+    return prod ?? { nome: item.produto_nome, tipo_estoque: null };
+  }
+
   function openEditItemModal(item: OrderItem) {
+    const info = resolveItemProductInfo(item);
     const parsed = parseChickenObservation(item.observacoes);
     setEditingItem(item);
-    setEditItemCut(parsed.cut ?? "Inteiro");
+    setEditItemCut(parsed.cut ?? getInitialCut(info));
     setEditItemObs(parsed.extraNote);
   }
 
@@ -274,11 +292,17 @@ export function OrderDetailPage() {
     if (!order || !editingItem) {
       return;
     }
-    const prod = products.find((p) => p.id === editingItem.produto_id);
-    const chicken = prod
-      ? isChickenProduct(prod)
-      : isChickenProduct({ nome: editingItem.produto_nome });
-    const nextObs = buildChickenObservation(chicken, editItemCut, editItemObs);
+    const info = resolveItemProductInfo(editingItem);
+    const rule = getProductCutRule(info);
+    if (rule === "mandatory" && !editItemCut) {
+      showToast("Selecione obrigatoriamente se o frango é Inteiro ou Cortado.", "error");
+      return;
+    }
+    const nextObs = buildChickenObservation(
+      rule !== "none",
+      editItemCut,
+      editItemObs
+    );
 
     setBusyAction(`obs-${editingItem.id}`);
     try {
@@ -591,8 +615,9 @@ export function OrderDetailPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setNewItemProductId(products[0]?.id ?? "");
-                    setNewItemCut("Inteiro");
+                    const first = products[0];
+                    setNewItemProductId(first?.id ?? "");
+                    setNewItemCut(first ? getInitialCut(first) : null);
                     setNewItemObs("");
                     setAddItemOpen(true);
                   }}
@@ -610,82 +635,91 @@ export function OrderDetailPage() {
               </p>
             ) : (
               <div className="divide-y divide-stone-100">
-                {order.itens.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-bold text-stone-900">{item.produto_nome}</p>
-                        <ReservaBadge status={item.reserva_status} />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-                        <span className="tabular-nums">
-                          Unitário: {formatBRL(item.preco_unitario)}
-                        </span>
-                        {item.observacoes ? (
-                          <span className="rounded-md bg-orange-100 px-2 py-0.5 font-bold text-[#9A3412]">
-                            {item.observacoes}
-                          </span>
-                        ) : null}
-                        {isEditable ? (
-                          <button
-                            type="button"
-                            onClick={() => openEditItemModal(item)}
-                            className="inline-flex items-center gap-1 font-bold text-[#9A3412] hover:underline"
-                          >
-                            <Edit3 className="h-3 w-3" />
-                            {item.observacoes ? "Alterar corte/obs." : "Definir Inteiro/Cortado"}
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {isEditable ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={item.quantidade <= 1 || busyAction !== null}
-                            onClick={() => void handleChangeItemQty(item.id, item.quantidade - 1)}
-                            className="h-9 w-9 rounded-lg border border-stone-300 text-sm font-bold disabled:opacity-40"
-                          >
-                            -
-                          </button>
-                          <span className="tabular-nums w-6 text-center text-sm font-bold">
-                            {item.quantidade}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() => void handleChangeItemQty(item.id, item.quantidade + 1)}
-                            className="h-9 w-9 rounded-lg border border-stone-300 text-sm font-bold"
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() => void handleDeleteItem(item.id)}
-                            aria-label={`Remover ${item.produto_nome}`}
-                            className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                {order.itens.map((item) => {
+                  const itemHasCut = hasCutSelector(resolveItemProductInfo(item));
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-stone-900">{item.produto_nome}</p>
+                          <ReservaBadge status={item.reserva_status} />
                         </div>
-                      ) : (
-                        <span className="tabular-nums rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-800">
-                          {item.quantidade}x
-                        </span>
-                      )}
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                          <span className="tabular-nums">
+                            Unitário: {formatBRL(item.preco_unitario)}
+                          </span>
+                          {item.observacoes ? (
+                            <span className="rounded-md bg-orange-100 px-2 py-0.5 font-bold text-[#9A3412]">
+                              {item.observacoes}
+                            </span>
+                          ) : null}
+                          {isEditable ? (
+                            <button
+                              type="button"
+                              onClick={() => openEditItemModal(item)}
+                              className="inline-flex items-center gap-1 font-bold text-[#9A3412] hover:underline"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              {itemHasCut
+                                ? item.observacoes
+                                  ? "Alterar corte/obs."
+                                  : "Definir Inteiro/Cortado"
+                                : item.observacoes
+                                  ? "Editar observação"
+                                  : "Adicionar observação"}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
 
-                      <span className="tabular-nums w-24 text-right font-bold text-stone-900">
-                        {formatBRL(multiplyDecimalString(item.preco_unitario, item.quantidade))}
-                      </span>
+                      <div className="flex items-center gap-3">
+                        {isEditable ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={item.quantidade <= 1 || busyAction !== null}
+                              onClick={() => void handleChangeItemQty(item.id, item.quantidade - 1)}
+                              className="h-9 w-9 rounded-lg border border-stone-300 text-sm font-bold disabled:opacity-40"
+                            >
+                              -
+                            </button>
+                            <span className="tabular-nums w-6 text-center text-sm font-bold">
+                              {item.quantidade}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => void handleChangeItemQty(item.id, item.quantidade + 1)}
+                              className="h-9 w-9 rounded-lg border border-stone-300 text-sm font-bold"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => void handleDeleteItem(item.id)}
+                              aria-label={`Remover ${item.produto_nome}`}
+                              className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="tabular-nums rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-800">
+                            {item.quantidade}x
+                          </span>
+                        )}
+
+                        <span className="tabular-nums w-24 text-right font-bold text-stone-900">
+                          {formatBRL(multiplyDecimalString(item.preco_unitario, item.quantidade))}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -910,12 +944,11 @@ export function OrderDetailPage() {
             <div>
               <label className="mb-1 block text-xs font-semibold text-stone-700">Origem</label>
               <select
-                value={editOrigem}
+                value={editOrigem === "telefone" ? "whatsapp" : editOrigem}
                 onChange={(e) => setEditOrigem(e.target.value as OrderOrigin)}
                 className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
               >
                 <option value="presencial">Balcão</option>
-                <option value="telefone">Telefone</option>
                 <option value="whatsapp">WhatsApp</option>
               </select>
             </div>
@@ -1032,7 +1065,7 @@ export function OrderDetailPage() {
             <label className="mb-1 block text-xs font-semibold text-stone-700">Produto</label>
             <select
               value={newItemProductId}
-              onChange={(e) => setNewItemProductId(e.target.value)}
+              onChange={(e) => handleSelectNewProduct(e.target.value)}
               required
               className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
             >
@@ -1056,10 +1089,12 @@ export function OrderDetailPage() {
             />
           </div>
 
-          {selectedNewProduct && isChickenProduct(selectedNewProduct) ? (
+          {selectedNewProduct && hasCutSelector(selectedNewProduct) ? (
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-stone-700">
-                Como preparar o frango
+                {getProductCutRule(selectedNewProduct) === "mandatory"
+                  ? "Corte do frango (obrigatório) *"
+                  : "Preparo da linguiça (padrão inteira)"}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {(["Inteiro", "Cortado"] as const).map((cutOption) => (
@@ -1120,14 +1155,14 @@ export function OrderDetailPage() {
         {editingItem ? (
           <form onSubmit={handleSaveItemObs} className="space-y-4">
             {(() => {
-              const prod = products.find((p) => p.id === editingItem.produto_id);
-              const chicken = prod
-                ? isChickenProduct(prod)
-                : isChickenProduct({ nome: editingItem.produto_nome });
-              return chicken ? (
+              const info = resolveItemProductInfo(editingItem);
+              const rule = getProductCutRule(info);
+              return rule !== "none" ? (
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-stone-700">
-                    Como preparar o frango
+                    {rule === "mandatory"
+                      ? "Corte do frango (obrigatório) *"
+                      : "Preparo da linguiça (padrão inteira)"}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {(["Inteiro", "Cortado"] as const).map((cutOption) => (

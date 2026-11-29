@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { PrepAlarmMonitor } from "./PrepAlarmMonitor";
 
 const PRIMARY_NAV: Array<{
   to: string;
@@ -161,6 +162,7 @@ export function Layout({ children }: { children: ReactNode }) {
         ) : null}
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:py-7">
+          <PrepAlarmMonitor />
           {children}
         </main>
       </div>
