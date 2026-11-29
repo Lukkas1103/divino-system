@@ -5,7 +5,7 @@ from psycopg_pool import PoolTimeout
 
 from app.auth import login, refresh, require_shop
 from app.config import get_settings
-from app.db import lifespan
+from app.db import database_connection, lifespan
 from app.errors import pool_error_handler, postgres_error_handler
 from app.routers import customers, dashboard, orders, payments, products, stock
 
@@ -23,11 +23,8 @@ app.add_exception_handler(PoolTimeout, pool_error_handler)
 
 @app.get("/health", tags=["sistema"])
 def health(request: Request):
-    pool = getattr(request.app.state, "db_pool", None)
-    if pool is None:
-        raise HTTPException(status_code=503, detail="Conexão com banco não configurada")
     try:
-        with pool.connection(timeout=5) as conn, conn.cursor() as cur:
+        with database_connection(request) as conn, conn.cursor() as cur:
             cur.execute("SELECT 1")
     except (Error, PoolTimeout):
         raise HTTPException(status_code=503, detail="Banco de dados indisponível") from None

@@ -24,6 +24,25 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
+def _worker_settings() -> Settings | None:
+    try:
+        from workers import env
+
+        values = {
+            "supabase_url": getattr(env, "SUPABASE_URL", None),
+            "supabase_publishable_key": getattr(env, "SUPABASE_PUBLISHABLE_KEY", None),
+            "shop_auth_user_id": getattr(env, "SHOP_AUTH_USER_ID", None),
+            "cors_origins": getattr(env, "CORS_ORIGINS", None),
+        }
+    except Exception:
+        return None
+
+    values = {key: value for key, value in values.items() if value not in (None, "")}
+    if not values:
+        return None
+    return Settings(_env_file=None, **values)
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return _worker_settings() or Settings()

@@ -1,6 +1,7 @@
 from collections.abc import Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 
+import psycopg
 from fastapi import HTTPException, Request
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -31,11 +32,37 @@ async def lifespan(app):
         pool.close()
 
 
+@contextmanager
+def database_connection(request: Request) -> Iterator[Connection]:
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is not None:
+        with pool.connection(timeout=10) as conn:
+            yield conn
+        return
+
+    try:
+        hyperdrive = request.scope["env"].HYPERDRIVE
+        connection = psycopg.connect(
+            host=hyperdrive.host,
+            port=int(hyperdrive.port),
+            user=hyperdrive.user,
+            password=hyperdrive.password,
+            dbname=hyperdrive.database,
+            sslmode="disable",
+            row_factory=dict_row,
+        )
+    except (KeyError, AttributeError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=503, detail="Conexão com banco não configurada"
+        ) from None
+
+    with connection as conn:
+        yield conn
+
+
 def get_conn(request: Request) -> Iterator[Connection]:
     # psycopg commits on normal exit and rolls back if an endpoint raises.
-    if request.app.state.db_pool is None:
-        raise HTTPException(status_code=503, detail="Conexão com banco não configurada")
-    with request.app.state.db_pool.connection(timeout=10) as conn:
+    with database_connection(request) as conn:
         yield conn
 
 

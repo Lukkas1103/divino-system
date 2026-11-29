@@ -1,5 +1,23 @@
 # Frangueira — Sistema Operacional do MVP
 
+## Deploy da API no Cloudflare Workers
+
+O backend FastAPI pode ser executado como Python Worker. O arquivo `backend/wrangler.jsonc` vincula o Worker ao Hyperdrive `frangueira-db`; a senha do PostgreSQL fica somente no Hyperdrive e não deve ser adicionada ao repositório.
+
+O Worker lê `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SHOP_AUTH_USER_ID` e `CORS_ORIGINS` do ambiente Cloudflare. A origem de produção configurada é `https://frangueira.pages.dev`. Para desenvolvimento local, o backend continua lendo o `.env` e usando `DATABASE_URL` com o pool PostgreSQL existente.
+
+Com `uv` instalado, na pasta `backend/`:
+
+```powershell
+uv run pywrangler dev
+uv run pywrangler deploy
+```
+
+O deploy gera uma URL `https://frangueira-api.<subdominio-da-conta>.workers.dev`. No projeto Pages `frangueira`, configure `VITE_API_URL` com essa URL e faça um novo deploy do frontend. Confirme `/health` retorna `{"api":"ok","database":"ok"}` antes de testar o login.
+
+Para builds automáticos, conecte `Lukkas1103/divino-system` ao Worker em Workers Builds, use `/backend` como diretório raiz e `uv run pywrangler deploy` como comando de deploy.
+
+
 Sistema operacional para loja de frangos assados composto por API em Python/FastAPI ([`backend/`](backend)) e interface web responsiva / PWA em React + TypeScript + Tailwind ([`frontend/`](frontend)), integrado ao [banco Supabase já existente](FRANGUEIRA_CONTEXTO.md).
 
 ## Preparação do Backend (FastAPI)
