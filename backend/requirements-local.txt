@@ -1,4 +1,4 @@
-﻿annotated-doc==0.0.7
+annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 certifi==2026.11.20
@@ -12,6 +12,7 @@ idna==3.20
 iniconfig==2.3.1
 opentelemetry-api==1.45.2
 packaging==26.4
+pg8000==1.31.6
 pluggy==1.7.0
 psycopg==3.3.9
 psycopg-binary==3.3.9

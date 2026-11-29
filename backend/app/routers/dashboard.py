@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Depends
-from psycopg import Connection
 
 from app.common import as_json
-from app.db import fetch_all, fetch_one, get_conn
+from app.db import Connection, fetch_all, fetch_one, get_conn
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 

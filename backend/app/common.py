@@ -4,7 +4,8 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from psycopg import sql
+
+from app.db import row_to_dict
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
@@ -26,21 +27,28 @@ def as_json(value):
 
 def require_row(row: dict | None, name: str = "Registro") -> dict:
     if row is None:
-        raise HTTPException(status_code=404, detail=f"{name} não encontrado")
+        raise HTTPException(status_code=404, detail=f"{name} n�o encontrado")
     return row
 
 
 def update_fields(conn, table: str, record_id: UUID, values: dict) -> dict:
     """Update only an explicit, validated set of columns."""
     if not values:
-        raise HTTPException(status_code=422, detail="Nenhuma alteração informada")
-    columns = [sql.SQL("{} = %s").format(sql.Identifier(key)) for key in values]
-    statement = sql.SQL("UPDATE public.{} SET {} WHERE id = %s RETURNING *").format(
-        sql.Identifier(table), sql.SQL(", ").join(columns)
+        raise HTTPException(status_code=422, detail="Nenhuma altera��o informada")
+    identifiers = (table, *values.keys())
+    if any(not name.replace("_", "").isalnum() or name[0].isdigit() for name in identifiers):
+        raise HTTPException(status_code=422, detail="Nome de campo inv�lido")
+    quoted_table = '"' + table.replace('"', '""') + '"'
+    assignments = ", ".join(
+        '"' + key.replace('"', '""') + '" = %s' for key in values
     )
-    with conn.cursor() as cur:
+    statement = f"UPDATE public.{quoted_table} SET {assignments} WHERE id = %s RETURNING *"
+    cur = conn.cursor()
+    try:
         cur.execute(statement, (*values.values(), record_id))
-        return require_row(cur.fetchone())
+        return require_row(row_to_dict(cur, cur.fetchone()))
+    finally:
+        cur.close()
 
 
 def validate_schedule(value: datetime | None) -> None:
@@ -51,7 +59,7 @@ def validate_schedule(value: datetime | None) -> None:
     if local.date() != now.date():
         raise HTTPException(
             status_code=422,
-            detail="Agendamento permitido somente para hoje em São Paulo",
+            detail="Agendamento permitido somente para hoje em S�o Paulo",
         )
     if local <= now:
-        raise HTTPException(status_code=422, detail="Horário agendado já passou")
+        raise HTTPException(status_code=422, detail="Hor�rio agendado j� passou")

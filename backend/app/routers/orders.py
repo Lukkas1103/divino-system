@@ -2,10 +2,9 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from psycopg import Connection
 
 from app.common import as_json, require_row, update_fields, validate_schedule
-from app.db import fetch_all, fetch_one, get_conn
+from app.db import Connection, fetch_all, fetch_one, get_conn
 from app.schemas import ItemCreate, ItemPatch, OrderCreate, OrderPatch, OrderStatus
 
 router = APIRouter(prefix="/pedidos", tags=["pedidos"])
@@ -50,7 +49,7 @@ def order_detail(conn: Connection, order_id: UUID) -> dict:
 
 def check_delivery_fee(tipo_entrega: str, taxa_entrega: Decimal) -> None:
     if tipo_entrega == "retirada" and taxa_entrega != 0:
-        raise HTTPException(status_code=422, detail="Retirada não pode ter taxa de entrega")
+        raise HTTPException(status_code=422, detail="Retirada n�o pode ter taxa de entrega")
 
 
 @router.get("")
@@ -108,7 +107,7 @@ def patch_order(order_id: UUID, payload: OrderPatch, conn: Connection = Depends(
     values = payload.model_dump(exclude_unset=True)
     for required in ("origem", "tipo_entrega", "taxa_entrega"):
         if required in values and values[required] is None:
-            raise HTTPException(status_code=422, detail=f"{required} não pode ser nulo")
+            raise HTTPException(status_code=422, detail=f"{required} n�o pode ser nulo")
     if "horario_agendado" in values:
         validate_schedule(values["horario_agendado"])
     check_delivery_fee(
@@ -180,7 +179,7 @@ def patch_item(
         raise HTTPException(status_code=409, detail="Itens podem ser editados somente em rascunhos")
     values = payload.model_dump(exclude_unset=True)
     if "quantidade" in values and values["quantidade"] is None:
-        raise HTTPException(status_code=422, detail="Quantidade não pode ser nula")
+        raise HTTPException(status_code=422, detail="Quantidade n�o pode ser nula")
     return as_json(update_fields(conn, "itens_pedido", item_id, values))
 
 
@@ -211,10 +210,10 @@ def confirm_order(order_id: UUID, conn: Connection = Depends(get_conn)):
         "Pedido",
     )
     if order["status"] != "rascunho":
-        raise HTTPException(status_code=409, detail="Pedido já saiu do rascunho")
+        raise HTTPException(status_code=409, detail="Pedido j� saiu do rascunho")
     validate_schedule(order["horario_agendado"])
     if order["tipo_entrega"] == "delivery" and not (order["endereco_entrega"] or "").strip():
-        raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
+        raise HTTPException(status_code=422, detail="Endere�o obrigat�rio para entrega")
     fetch_one(conn, "SELECT public.confirmar_pedido(%s)", (order_id,))
     return order_detail(conn, order_id)
 
@@ -234,12 +233,12 @@ def prepare_order(order_id: UUID, conn: Connection = Depends(get_conn)):
     if order["status"] != "confirmado":
         raise HTTPException(
             status_code=409,
-            detail="Somente pedidos confirmados podem entrar em preparação",
+            detail="Somente pedidos confirmados podem entrar em prepara��o",
         )
     if order["tipo_entrega"] == "delivery" and not order["horario_liberado"]:
         raise HTTPException(
             status_code=409,
-            detail="Preparação do delivery agendado começa 30 minutos antes",
+            detail="Prepara��o do delivery agendado come�a 30 minutos antes",
         )
     fetch_one(conn, "SELECT public.iniciar_preparacao(%s)", (order_id,))
     return order_detail(conn, order_id)
@@ -258,13 +257,13 @@ def cancel_order(order_id: UUID, conn: Connection = Depends(get_conn)):
     if order["status"] not in ("rascunho", "confirmado"):
         raise HTTPException(
             status_code=409,
-            detail="Cancelamento após retirada requer tratamento manual",
+            detail="Cancelamento ap�s retirada requer tratamento manual",
         )
     fetch_one(conn, "SELECT public.cancelar_pedido(%s)", (order_id,))
     detail = order_detail(conn, order_id)
     if Decimal(detail["valor_pago"]) > 0:
         detail["aviso_pagamento"] = (
-            "Pagamento confirmado exige tratamento manual; cancelamento não estorna"
+            "Pagamento confirmado exige tratamento manual; cancelamento n�o estorna"
         )
     return detail
 
@@ -285,7 +284,7 @@ def transition(conn: Connection, order_id: UUID, target: str) -> dict:
         or (order["status"] == "saiu_para_entrega" and order["tipo_entrega"] == "delivery"),
     }
     if not allowed[target]:
-        raise HTTPException(status_code=409, detail="Transição de status inválida")
+        raise HTTPException(status_code=409, detail="Transi��o de status inv�lida")
     update_fields(conn, "pedidos", order_id, {"status": target})
     return order_detail(conn, order_id)
 
