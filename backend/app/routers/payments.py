@@ -1,10 +1,9 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from psycopg import Connection
 
 from app.common import as_json, require_row, update_fields
-from app.db import fetch_one, get_conn
+from app.db import Connection, fetch_one, get_conn
 from app.schemas import PaymentCreate, PaymentPatch
 
 router = APIRouter(tags=["pagamentos"])
@@ -74,7 +73,7 @@ def patch_payment(payment_id: UUID, payload: PaymentPatch, conn: Connection = De
         ("confirmado", "estornado"),
     }
     if (current["status"], payload.status) not in allowed:
-        raise HTTPException(status_code=409, detail="Transição de pagamento inválida")
+        raise HTTPException(status_code=409, detail="Transi��o de pagamento inv�lida")
     values = {"status": payload.status}
     if payload.status == "confirmado":
         values["pago_em"] = fetch_one(conn, "SELECT now() AS now")["now"]

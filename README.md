@@ -1,16 +1,34 @@
 # Frangueira — Sistema Operacional do MVP
 
+## Deploy da API no Cloudflare Workers
+
+O backend FastAPI pode ser executado como Python Worker. O arquivo `backend/wrangler.jsonc` vincula o Worker ao Hyperdrive `frangueira-db`; a senha do PostgreSQL fica somente no Hyperdrive e não deve ser adicionada ao repositório.
+
+O Worker lê `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SHOP_AUTH_USER_ID` e `CORS_ORIGINS` do ambiente Cloudflare. A origem de produção configurada é `https://frangueira.pages.dev`. Para desenvolvimento local, o backend continua lendo o `.env` e usando `DATABASE_URL` com o pool PostgreSQL existente.
+
+Com `uv` instalado, na pasta `backend/`:
+
+```powershell
+uv run pywrangler dev
+uv run pywrangler deploy
+```
+
+O deploy gera uma URL `https://frangueira-api.<subdominio-da-conta>.workers.dev`. No projeto Pages `frangueira`, configure `VITE_API_URL` com essa URL e faça um novo deploy do frontend. Confirme `/health` retorna `{"api":"ok","database":"ok"}` antes de testar o login.
+
+Para builds automáticos, conecte `Lukkas1103/divino-system` ao Worker em Workers Builds, use `/backend` como diretório raiz e `uv run pywrangler deploy` como comando de deploy.
+
+
 Sistema operacional para loja de frangos assados composto por API em Python/FastAPI ([`backend/`](backend)) e interface web responsiva / PWA em React + TypeScript + Tailwind ([`frontend/`](frontend)), integrado ao [banco Supabase já existente](FRANGUEIRA_CONTEXTO.md).
 
 ## Preparação do Backend (FastAPI)
 
 1. Instale Python 3.14 e crie um ambiente virtual na raiz: `py -3.14 -m venv .venv`.
-2. Instale as versões fixadas: `.venv\Scripts\python.exe -m pip install -r backend\requirements.txt`.
+2. Instale as versões fixadas: `.venv\Scripts\python.exe -m pip install -r backend\requirements-local.txt`.
 3. O `.env` local, ignorado pelo Git, contém a URL do projeto, a chave publicável e `SHOP_AUTH_USER_ID`. Ainda falta `DATABASE_URL`: obtenha a string de conexão do projeto **frangueira** no painel Supabase, usando TLS (`sslmode=require`). Em outra instalação, copie `.env.example` para `.env` e configure esses valores.
 4. A conta única da loja já foi criada e confirmada no Supabase Auth. Guarde a senha fora do repositório; não a inclua no `.env`.
 5. Inicie a API na raiz: `.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload`. A documentação interativa fica em `http://127.0.0.1:8000/docs` e o estado em `/health`.
 
-Em Linux/macOS, use `python3 -m venv .venv`, `.venv/bin/python -m pip install -r backend/requirements.txt` e `.venv/bin/python -m uvicorn app.main:app --app-dir backend`.
+Em Linux/macOS, use `python3 -m venv .venv`, `.venv/bin/python -m pip install -r backend/requirements-local.txt` e `.venv/bin/python -m uvicorn app.main:app --app-dir backend`.
 
 O backend precisa de acesso direto ao PostgreSQL. O usuário de banco e sua senha são segredos exclusivos do servidor. A interface web recebe apenas o token do Supabase Auth via `/auth/login`; nunca recebe a connection string. Configure `CORS_ORIGINS` com as origens exatas da interface quando servir o frontend fora do proxy Vite.
 

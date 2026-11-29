@@ -1,10 +1,9 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from psycopg import Connection
 
 from app.common import as_json, require_row, update_fields
-from app.db import fetch_all, fetch_one, get_conn
+from app.db import Connection, fetch_all, fetch_one, get_conn
 from app.schemas import CustomerCreate, CustomerPatch
 
 router = APIRouter(prefix="/clientes", tags=["clientes"])
@@ -50,5 +49,5 @@ def patch_customer(customer_id: UUID, payload: CustomerPatch, conn: Connection =
     )
     values = payload.model_dump(exclude_unset=True)
     if "nome" in values and values["nome"] is None:
-        raise HTTPException(status_code=422, detail="Nome não pode ser nulo")
+        raise HTTPException(status_code=422, detail="Nome n�o pode ser nulo")
     return as_json(update_fields(conn, "clientes", row["id"], values))

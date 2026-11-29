@@ -1,10 +1,9 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from psycopg import Connection
 
 from app.common import as_json, require_row
-from app.db import fetch_all, fetch_one, get_conn
+from app.db import Connection, fetch_all, fetch_one, get_conn
 from app.schemas import MovementCreate, Place
 
 router = APIRouter(prefix="/estoque", tags=["estoque"])
@@ -63,6 +62,6 @@ def move_stock(payload: MovementCreate, conn: Connection = Depends(get_conn)):
             "SELECT * FROM public.movimentacoes_estoque WHERE id = %s",
             (result["id"],),
         ),
-        "Movimentação",
+        "Movimenta��o",
     )
     return as_json(row)

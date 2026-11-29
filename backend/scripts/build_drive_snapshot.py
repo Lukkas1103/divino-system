@@ -18,7 +18,10 @@ ROOT_FILES = (
     "index.html",
     "ruff.toml",
     "backend/pytest.ini",
-    "backend/requirements.txt",
+    "backend/requirements-local.txt",
+    "backend/pyproject.toml",
+    "backend/worker.py",
+    "backend/wrangler.jsonc",
 )
 SOURCE_DIRS = ("backend/app", "backend/tests", "backend/scripts", "frontend", "Documentações")
 EXCLUDED_PARTS = {".git", ".venv", ".env", ".env.local", "__pycache__", ".pytest_cache", ".ruff_cache", ".drive-sync", "node_modules", "dist"}
