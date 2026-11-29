@@ -1,0 +1,489 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  ArrowRightLeft,
+  Boxes,
+  MinusCircle,
+  PlusCircle,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Modal } from "../components/Modal";
+import { EmptyState, ErrorBanner } from "../components/States";
+import {
+  getPlaceLabel,
+  getStockTypeLabel,
+  MovementBadge,
+} from "../components/StatusBadge";
+import { useToast } from "../context/ToastContext";
+import { api, ApiError } from "../lib/api";
+import { formatDateTimeBR } from "../lib/datetime";
+import type { Place, Product, StockAvailability, StockMovement } from "../types/api";
+
+type ActionKind = "transferencia" | "entrada" | "saida" | "ajuste";
+
+function allowedPlacesForProduct(product: Product | undefined): Place[] {
+  if (!product) {
+    return [];
+  }
+  if (product.tipo_estoque === "frango") {
+    return ["congelado", "frangueira"];
+  }
+  if (product.tipo_estoque === "geral") {
+    return ["geral"];
+  }
+  return [];
+}
+
+export function StockPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { showToast } = useToast();
+
+  const [stock, setStock] = useState<StockAvailability[]>([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [modalKind, setModalKind] = useState<ActionKind | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [place, setPlace] = useState<Place>("congelado");
+  const [adjustDirection, setAdjustDirection] = useState<"entrada" | "saida">("entrada");
+  const [quantity, setQuantity] = useState("1");
+  const [motivo, setMotivo] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadStock = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [stockData, movData, prodData] = await Promise.all([
+        api.stock.list(),
+        api.stock.movements(undefined, 50),
+        api.products.list(),
+      ]);
+      setStock(stockData);
+      setMovements(movData);
+      setProducts(prodData);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao carregar estoque.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStock();
+  }, [loadStock]);
+
+  const controlledProducts = useMemo(
+    () => products.filter((p) => p.tipo_estoque !== "sem_controle"),
+    [products]
+  );
+
+  const chickenProducts = useMemo(
+    () => products.filter((p) => p.tipo_estoque === "frango"),
+    [products]
+  );
+
+  const openMovementModal = useCallback(
+    (kind: ActionKind) => {
+      const list = kind === "transferencia" ? chickenProducts : controlledProducts;
+      const first = list[0];
+      setSelectedProductId(first?.id ?? "");
+      const places = allowedPlacesForProduct(first);
+      setPlace(places[0] ?? "geral");
+      setAdjustDirection("entrada");
+      setQuantity("1");
+      setMotivo("");
+      setModalKind(kind);
+    },
+    [chickenProducts, controlledProducts]
+  );
+
+  useEffect(() => {
+    if (searchParams.get("acao") === "abastecer" && !loading && chickenProducts.length > 0) {
+      openMovementModal("transferencia");
+      setSearchParams({});
+    }
+  }, [searchParams, setSearchParams, loading, chickenProducts.length, openMovementModal]);
+
+  const productNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      map.set(p.id, p.nome);
+    }
+    return map;
+  }, [products]);
+
+  const modalProducts =
+    modalKind === "transferencia" ? chickenProducts : controlledProducts;
+
+  const selectedProduct = modalProducts.find((p) => p.id === selectedProductId);
+  const availablePlaces = allowedPlacesForProduct(selectedProduct);
+
+  function handleSelectProduct(productId: string) {
+    setSelectedProductId(productId);
+    const prod = modalProducts.find((p) => p.id === productId);
+    const places = allowedPlacesForProduct(prod);
+    if (places.length > 0 && !places.includes(place)) {
+      setPlace(places[0]);
+    }
+  }
+
+  async function handleSubmitMovement(event: FormEvent) {
+    event.preventDefault();
+    if (!modalKind || !selectedProductId) {
+      return;
+    }
+    const qty = Number.parseInt(quantity, 10);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showToast("Informe uma quantidade inteira maior que zero.", "error");
+      return;
+    }
+
+    if ((modalKind === "saida" || modalKind === "ajuste") && !motivo.trim()) {
+      showToast("Informe o motivo da saída ou ajuste.", "error");
+      return;
+    }
+
+    let origem: Place | null = null;
+    let destino: Place | null = null;
+
+    if (modalKind === "entrada") {
+      destino = place;
+    } else if (modalKind === "saida") {
+      origem = place;
+    } else if (modalKind === "transferencia") {
+      origem = "congelado";
+      destino = "frangueira";
+    } else if (modalKind === "ajuste") {
+      if (adjustDirection === "entrada") {
+        destino = place;
+      } else {
+        origem = place;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      await api.stock.move({
+        produto_id: selectedProductId,
+        origem,
+        destino,
+        quantidade: qty,
+        tipo: modalKind,
+        motivo: motivo.trim() || null,
+      });
+      setModalKind(null);
+      showToast("Movimentação de estoque registrada.", "success");
+      await loadStock();
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Falha ao registrar movimentação.",
+        "error"
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const modalTitle: Record<ActionKind, string> = {
+    transferencia: "Abastecer Frangueira (Congelado → Frangueira)",
+    entrada: "Entrada de Estoque",
+    saida: "Saída Manual de Estoque",
+    ajuste: "Ajuste / Correção Justificada",
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Estoque</h1>
+          <p className="text-sm text-stone-600">
+            Saldos físicos por local, reservas ativas e histórico de movimentações.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadStock()}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-50"
+        >
+          <RefreshCw className="h-4 w-4" />
+          Atualizar
+        </button>
+      </div>
+
+      {/* Ações rápidas */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => openMovementModal("transferencia")}
+          disabled={chickenProducts.length === 0}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-50"
+        >
+          <ArrowRightLeft className="h-4 w-4 shrink-0" />
+          Abastecer Frangueira
+        </button>
+        <button
+          type="button"
+          onClick={() => openMovementModal("entrada")}
+          disabled={controlledProducts.length === 0}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-950 hover:bg-emerald-100 disabled:opacity-50"
+        >
+          <PlusCircle className="h-4 w-4 shrink-0" />
+          Entrada
+        </button>
+        <button
+          type="button"
+          onClick={() => openMovementModal("saida")}
+          disabled={controlledProducts.length === 0}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-950 hover:bg-rose-100 disabled:opacity-50"
+        >
+          <MinusCircle className="h-4 w-4 shrink-0" />
+          Saída Manual
+        </button>
+        <button
+          type="button"
+          onClick={() => openMovementModal("ajuste")}
+          disabled={controlledProducts.length === 0}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-950 hover:bg-sky-100 disabled:opacity-50"
+        >
+          <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          Ajuste / Correção
+        </button>
+      </div>
+
+      {error ? <ErrorBanner message={error} onRetry={() => void loadStock()} /> : null}
+
+      {/* Saldos atuais */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900">Saldos por Produto e Local</h2>
+        {loading ? (
+          <div className="h-40 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        ) : stock.length === 0 ? (
+          <EmptyState
+            title="Nenhum saldo registrado ainda"
+            description="Registre uma entrada de estoque ou abasteça a frangueira para iniciar os saldos."
+            icon={<Boxes className="h-8 w-8" />}
+          />
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-xs">
+            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+              <thead className="border-b border-stone-200 bg-stone-50 text-xs font-bold uppercase tracking-wider text-stone-600">
+                <tr>
+                  <th className="px-4 py-3">Produto</th>
+                  <th className="px-4 py-3">Tipo</th>
+                  <th className="px-4 py-3">Local</th>
+                  <th className="px-4 py-3 text-right">Físico</th>
+                  <th className="px-4 py-3 text-right">Reservados</th>
+                  <th className="px-4 py-3 text-right">Sem reserva</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {stock.map((row) => (
+                  <tr key={row.estoque_id} className="hover:bg-orange-50/30">
+                    <td className="px-4 py-3 font-bold text-stone-900">{row.nome}</td>
+                    <td className="px-4 py-3 text-stone-600">
+                      {getStockTypeLabel(row.tipo_estoque)}
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-stone-800">
+                      {getPlaceLabel(row.local)}
+                    </td>
+                    <td className="tabular-nums px-4 py-3 text-right font-bold text-stone-900">
+                      {row.quantidade_fisica}
+                    </td>
+                    <td className="tabular-nums px-4 py-3 text-right text-amber-800">
+                      {row.reservados}
+                    </td>
+                    <td className="tabular-nums px-4 py-3 text-right font-extrabold text-emerald-800">
+                      {row.sem_reserva}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Histórico */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900">Histórico Recente</h2>
+        {movements.length === 0 ? (
+          <p className="rounded-2xl border border-stone-200 bg-white p-4 text-sm text-stone-500">
+            Nenhuma movimentação registrada.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {movements.map((mov) => (
+              <div
+                key={mov.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <MovementBadge type={mov.tipo} />
+                    <span className="font-bold text-stone-900">
+                      {productNameMap.get(mov.produto_id) ?? "Produto"}
+                    </span>
+                    <span className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                      {mov.quantidade} un.
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-600">
+                    Origem: <strong>{getPlaceLabel(mov.origem)}</strong> → Destino:{" "}
+                    <strong>{getPlaceLabel(mov.destino)}</strong>
+                    {mov.motivo ? ` · Motivo: ${mov.motivo}` : ""}
+                  </p>
+                </div>
+                <span className="tabular-nums text-xs text-stone-500">
+                  {formatDateTimeBR(mov.criado_em)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Modal de movimentação */}
+      <Modal
+        open={modalKind !== null}
+        onClose={() => setModalKind(null)}
+        title={modalKind ? modalTitle[modalKind] : ""}
+      >
+        {modalKind ? (
+          <form onSubmit={handleSubmitMovement} className="space-y-4">
+            <div>
+              <label htmlFor="mov-produto" className="mb-1 block text-xs font-semibold text-stone-700">
+                Produto
+              </label>
+              <select
+                id="mov-produto"
+                value={selectedProductId}
+                onChange={(e) => handleSelectProduct(e.target.value)}
+                required
+                className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+              >
+                {modalProducts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome} ({getStockTypeLabel(p.tipo_estoque)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {modalKind === "ajuste" ? (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Sentido do ajuste
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdjustDirection("entrada")}
+                    className={`min-h-10 rounded-xl border text-sm font-bold ${
+                      adjustDirection === "entrada"
+                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                        : "border-stone-300 bg-white text-stone-700"
+                    }`}
+                  >
+                    Adicionar (+)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdjustDirection("saida")}
+                    className={`min-h-10 rounded-xl border text-sm font-bold ${
+                      adjustDirection === "saida"
+                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                        : "border-stone-300 bg-white text-stone-700"
+                    }`}
+                  >
+                    Remover (-)
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {modalKind !== "transferencia" ? (
+              <div>
+                <label htmlFor="mov-local" className="mb-1 block text-xs font-semibold text-stone-700">
+                  Local
+                </label>
+                <select
+                  id="mov-local"
+                  value={place}
+                  onChange={(e) => setPlace(e.target.value as Place)}
+                  className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                >
+                  {availablePlaces.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {getPlaceLabel(loc)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+                Transferência direta do freezer (<strong>Congelado</strong>) para a{" "}
+                <strong>Frangueira</strong>.
+              </p>
+            )}
+
+            <div>
+              <label htmlFor="mov-qtd" className="mb-1 block text-xs font-semibold text-stone-700">
+                Quantidade
+              </label>
+              <input
+                id="mov-qtd"
+                type="number"
+                min={1}
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="mov-motivo" className="mb-1 block text-xs font-semibold text-stone-700">
+                Motivo {modalKind === "saida" || modalKind === "ajuste" ? "*" : "(opcional)"}
+              </label>
+              <input
+                id="mov-motivo"
+                type="text"
+                required={modalKind === "saida" || modalKind === "ajuste"}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder={
+                  modalKind === "saida" || modalKind === "ajuste"
+                    ? "Obrigatório para saída ou correção"
+                    : "Ex.: compra de fornecedor, reposição da manhã"
+                }
+                className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setModalKind(null)}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              >
+                {submitting ? "Salvando..." : "Confirmar movimentação"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

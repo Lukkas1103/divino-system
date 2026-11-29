@@ -1,0 +1,1 @@
+"""API operacional da frangueira."""

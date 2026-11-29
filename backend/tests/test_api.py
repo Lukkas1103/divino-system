@@ -1,0 +1,186 @@
+from datetime import datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
+
+import httpx
+import pytest
+from app.auth import require_shop
+from app.common import SAO_PAULO
+from app.config import Settings, get_settings
+from app.db import get_conn
+from app.main import app
+from app.routers import orders, payments
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client():
+    app.dependency_overrides[require_shop] = lambda: uuid4()
+    app.dependency_overrides[get_conn] = lambda: object()
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+def test_protected_route_requires_session():
+    with TestClient(app) as client:
+        assert client.get("/produtos").status_code == 401
+
+
+def test_one_shop_user_is_enforced(monkeypatch):
+    shop_id = uuid4()
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key="sb_publishable_example",
+        shop_auth_user_id=shop_id,
+    )
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda *args, **kwargs: httpx.Response(200, json={"id": str(uuid4())}),
+    )
+    try:
+        with TestClient(app) as client:
+            response = client.get("/auth/me", headers={"Authorization": "Bearer token"})
+        assert response.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_login_returns_only_shop_tokens(monkeypatch):
+    shop_id = uuid4()
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key="sb_publishable_example",
+        shop_auth_user_id=shop_id,
+    )
+
+    def token_response(*args, **kwargs):
+        assert kwargs["params"] == {"grant_type": "password"}
+        return httpx.Response(
+            200,
+            json={
+                "user": {"id": str(shop_id), "email": "loja@example.com"},
+                "access_token": "access",
+                "refresh_token": "refresh",
+                "expires_in": 3600,
+                "token_type": "bearer",
+            },
+        )
+
+    monkeypatch.setattr(httpx, "post", token_response)
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/auth/login", json={"email": "loja@example.com", "password": "secret"}
+            )
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {
+            "access_token": "access",
+            "refresh_token": "refresh",
+            "expires_in": 3600,
+            "token_type": "bearer",
+        }
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_client_cannot_set_price_or_order_total(client):
+    order_id = str(uuid4())
+    product_id = str(uuid4())
+    assert (
+        client.post(
+            f"/pedidos/{order_id}/itens",
+            json={"produto_id": product_id, "quantidade": 1, "preco_unitario": "0.01"},
+        ).status_code
+        == 422
+    )
+    assert client.post("/pedidos", json={"valor_total": "0.01"}).status_code == 422
+    assert (
+        client.post(
+            "/produtos",
+            json={"nome": "Frango", "preco": 12.50, "tipo_estoque": "frango"},
+        ).status_code
+        == 422
+    )
+
+
+def test_item_uses_catalog_price_snapshot(client, monkeypatch):
+    order_id, product_id = uuid4(), uuid4()
+    inserted = []
+
+    def fake_fetch_one(_conn, query, params=()):
+        if "FROM public.pedidos" in query:
+            return {"id": order_id, "status": "rascunho"}
+        if "FROM public.produtos" in query:
+            return {"id": product_id, "preco": Decimal("37.90"), "ativo": True}
+        if "INSERT INTO public.itens_pedido" in query:
+            inserted.append(params)
+            return {"id": uuid4(), "pedido_id": order_id, "preco_unitario": params[3]}
+        raise AssertionError(query)
+
+    monkeypatch.setattr(orders, "fetch_one", fake_fetch_one)
+    response = client.post(
+        f"/pedidos/{order_id}/itens",
+        json={"produto_id": str(product_id), "quantidade": 2},
+    )
+    assert response.status_code == 201
+    assert inserted[0][3] == Decimal("37.90")
+    assert response.json()["preco_unitario"] == "37.90"
+
+
+def test_delivery_schedule_must_be_today_and_timezone_aware(client):
+    future = datetime.now(SAO_PAULO) + timedelta(days=1)
+    response = client.post(
+        "/pedidos",
+        json={"tipo_entrega": "delivery", "horario_agendado": future.isoformat()},
+    )
+    assert response.status_code == 422
+    response = client.post("/pedidos", json={"horario_agendado": "2026-11-28T18:00:00"})
+    assert response.status_code == 422
+
+
+def test_repeated_preparation_cannot_debit_stock_twice(client, monkeypatch):
+    calls = []
+
+    def fake_fetch_one(_conn, query, params=()):
+        calls.append(query)
+        return {"id": params[0], "status": "em_preparacao", "tipo_entrega": "retirada"}
+
+    monkeypatch.setattr(orders, "fetch_one", fake_fetch_one)
+    response = client.post(f"/pedidos/{uuid4()}/preparar")
+    assert response.status_code == 409
+    assert len(calls) == 1
+
+
+def test_payment_cannot_exceed_order_total(client, monkeypatch):
+    def fake_fetch_one(_conn, query, params=()):
+        if "FROM public.pedidos" in query:
+            return {
+                "id": params[0],
+                "status": "confirmado",
+                "valor_total": Decimal("30.00"),
+            }
+        if "FROM public.pagamentos" in query:
+            return {"valor": Decimal("25.00")}
+        raise AssertionError(query)
+
+    monkeypatch.setattr(payments, "fetch_one", fake_fetch_one)
+    response = client.post(
+        f"/pedidos/{uuid4()}/pagamentos", json={"forma": "pix", "valor": "10.00"}
+    )
+    assert response.status_code == 409
+
+
+def test_stock_adjustment_requires_reason(client):
+    response = client.post(
+        "/estoque/movimentacoes",
+        json={
+            "produto_id": str(uuid4()),
+            "destino": "frangueira",
+            "quantidade": 2,
+            "tipo": "ajuste",
+        },
+    )
+    assert response.status_code == 422

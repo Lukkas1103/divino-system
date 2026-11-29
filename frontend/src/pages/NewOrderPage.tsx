@@ -1,0 +1,737 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Minus, Plus, Search, UserPlus } from "lucide-react";
+import { Modal } from "../components/Modal";
+import { ErrorBanner } from "../components/States";
+import { useToast } from "../context/ToastContext";
+import { api, ApiError } from "../lib/api";
+import { buildTodaySaoPauloISO } from "../lib/datetime";
+import {
+  formatBRL,
+  multiplyDecimalString,
+  parseUserMoneyInput,
+  sumDecimalStrings,
+} from "../lib/money";
+import type {
+  Customer,
+  DeliveryType,
+  OrderOrigin,
+  Product,
+  StockAvailability,
+} from "../types/api";
+
+interface DraftCartItem {
+  product: Product;
+  quantidade: number;
+  observacoes: string;
+}
+
+export function NewOrderPage() {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [stockList, setStockList] = useState<StockAvailability[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [clienteId, setClienteId] = useState<string>("");
+  const [customerFilter, setCustomerFilter] = useState("");
+  const [origem, setOrigem] = useState<OrderOrigin>("presencial");
+  const [tipoEntrega, setTipoEntrega] = useState<DeliveryType>("retirada");
+  const [enderecoEntrega, setEnderecoEntrega] = useState("");
+  const [taxaInput, setTaxaInput] = useState("0,00");
+  const [horarioInput, setHorarioInput] = useState("");
+  const [observacoes, setObservacoes] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+
+  const [cart, setCart] = useState<Record<string, DraftCartItem>>({});
+  const [submitting, setSubmitting] = useState<"draft" | "confirm" | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerPhone, setNewCustomerPhone] = useState("");
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+
+  const loadFormData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [prods, stock, custs] = await Promise.all([
+        api.products.list(true),
+        api.stock.list(),
+        api.customers.list(200),
+      ]);
+      setProducts(prods);
+      setStockList(stock);
+      setCustomers(custs);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(
+        err instanceof ApiError
+          ? err.message
+          : "Erro ao carregar cardápio e estoque."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFormData();
+  }, [loadFormData]);
+
+  const stockByProduct = useMemo(() => {
+    const map = new Map<string, StockAvailability>();
+    for (const row of stockList) {
+      if (
+        (row.tipo_estoque === "frango" && row.local === "frangueira") ||
+        (row.tipo_estoque === "geral" && row.local === "geral")
+      ) {
+        map.set(row.produto_id, row);
+      }
+    }
+    return map;
+  }, [stockList]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerFilter.trim().toLowerCase();
+    if (!q) {
+      return customers;
+    }
+    return customers.filter(
+      (c) =>
+        c.nome.toLowerCase().includes(q) ||
+        (c.telefone ?? "").toLowerCase().includes(q)
+    );
+  }, [customers, customerFilter]);
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) {
+      return products;
+    }
+    return products.filter(
+      (p) =>
+        p.nome.toLowerCase().includes(q) ||
+        (p.descricao ?? "").toLowerCase().includes(q)
+    );
+  }, [products, productSearch]);
+
+  const cartItems = useMemo(() => Object.values(cart), [cart]);
+
+  const deliveryFeeDecimal = useMemo(() => {
+    if (tipoEntrega === "retirada") {
+      return "0.00";
+    }
+    return parseUserMoneyInput(taxaInput) ?? null;
+  }, [tipoEntrega, taxaInput]);
+
+  const itemsSubtotal = useMemo(() => {
+    return sumDecimalStrings(
+      cartItems.map((item) => multiplyDecimalString(item.product.preco, item.quantidade))
+    );
+  }, [cartItems]);
+
+  const estimatedTotal = useMemo(() => {
+    return sumDecimalStrings([itemsSubtotal, deliveryFeeDecimal ?? "0.00"]);
+  }, [itemsSubtotal, deliveryFeeDecimal]);
+
+  function adjustItem(product: Product, delta: number) {
+    setCart((prev) => {
+      const existing = prev[product.id];
+      const nextQty = (existing?.quantidade ?? 0) + delta;
+      if (nextQty <= 0) {
+        const clone = { ...prev };
+        delete clone[product.id];
+        return clone;
+      }
+      return {
+        ...prev,
+        [product.id]: {
+          product,
+          quantidade: nextQty,
+          observacoes: existing?.observacoes ?? "",
+        },
+      };
+    });
+  }
+
+  function updateItemObs(productId: string, obs: string) {
+    setCart((prev) => {
+      const existing = prev[productId];
+      if (!existing) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [productId]: { ...existing, observacoes: obs },
+      };
+    });
+  }
+
+  async function handleQuickCustomer(event: FormEvent) {
+    event.preventDefault();
+    if (!newCustomerName.trim()) {
+      return;
+    }
+    setCreatingCustomer(true);
+    try {
+      const created = await api.customers.create({
+        nome: newCustomerName.trim(),
+        telefone: newCustomerPhone.trim() || null,
+      });
+      setCustomers((prev) => [created, ...prev]);
+      setClienteId(created.id);
+      setNewCustomerName("");
+      setNewCustomerPhone("");
+      setNewCustomerOpen(false);
+      showToast(`Cliente ${created.nome} cadastrado.`, "success");
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Erro ao cadastrar cliente.",
+        "error"
+      );
+    } finally {
+      setCreatingCustomer(false);
+    }
+  }
+
+  async function submitOrder(confirmImmediately: boolean) {
+    setSubmitError(null);
+
+    if (deliveryFeeDecimal === null) {
+      setSubmitError("Informe uma taxa de entrega válida (ex.: 5,00).");
+      return;
+    }
+
+    let scheduledIso: string | null = null;
+    if (horarioInput.trim()) {
+      scheduledIso = buildTodaySaoPauloISO(horarioInput);
+      if (!scheduledIso) {
+        setSubmitError("Horário agendado inválido.");
+        return;
+      }
+    }
+
+    if (confirmImmediately) {
+      if (cartItems.length === 0) {
+        setSubmitError("Adicione pelo menos um item para confirmar o pedido.");
+        return;
+      }
+      if (tipoEntrega === "delivery" && !enderecoEntrega.trim()) {
+        setSubmitError("Informe o endereço de entrega para confirmar delivery.");
+        return;
+      }
+    }
+
+    setSubmitting(confirmImmediately ? "confirm" : "draft");
+    let createdOrderId: string | null = null;
+
+    try {
+      const created = await api.orders.create({
+        cliente_id: clienteId || null,
+        origem,
+        tipo_entrega: tipoEntrega,
+        endereco_entrega:
+          tipoEntrega === "delivery" ? enderecoEntrega.trim() || null : null,
+        horario_agendado: scheduledIso,
+        taxa_entrega: deliveryFeeDecimal,
+        observacoes: observacoes.trim() || null,
+      });
+      createdOrderId = created.id;
+
+      for (const item of cartItems) {
+        await api.orders.addItem(created.id, {
+          produto_id: item.product.id,
+          quantidade: item.quantidade,
+          observacoes: item.observacoes.trim() || null,
+        });
+      }
+
+      if (confirmImmediately) {
+        try {
+          await api.orders.confirm(created.id);
+          showToast(`Pedido #${created.numero} confirmado.`, "success");
+          navigate(`/pedidos/${created.id}`);
+        } catch (confirmErr) {
+          const message =
+            confirmErr instanceof ApiError
+              ? confirmErr.message
+              : "Não foi possível confirmar o pedido.";
+          showToast(
+            `Rascunho #${created.numero} salvo, mas a confirmação falhou: ${message}`,
+            "warning"
+          );
+          navigate(`/pedidos/${created.id}`);
+        }
+        return;
+      }
+
+      showToast(`Rascunho #${created.numero} salvo.`, "success");
+      navigate(`/pedidos/${created.id}`);
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Não foi possível criar o pedido.";
+      setSubmitError(message);
+      if (createdOrderId) {
+        showToast(
+          `Rascunho criado parcialmente (#${createdOrderId.slice(0, 8)}). Abrindo para ajuste.`,
+          "warning"
+        );
+        navigate(`/pedidos/${createdOrderId}`);
+      }
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Voltar"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Novo Pedido</h1>
+          <p className="text-sm text-stone-600">
+            Agendamento apenas para hoje; preços são gravados do catálogo.
+          </p>
+        </div>
+      </div>
+
+      {loadError ? (
+        <ErrorBanner message={loadError} onRetry={() => void loadFormData()} />
+      ) : null}
+
+      {submitError ? <ErrorBanner message={submitError} /> : null}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Coluna Esquerda: Dados + Itens */}
+        <div className="space-y-6 lg:col-span-8">
+          {/* Dados do Pedido */}
+          <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <h2 className="text-base font-bold text-stone-900">1. Dados do Atendimento</h2>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-stone-800">
+                  Origem do pedido
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: "presencial", label: "Balcão" },
+                      { value: "telefone", label: "Telefone" },
+                      { value: "whatsapp", label: "WhatsApp" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setOrigem(opt.value)}
+                      className={`min-h-11 rounded-xl border px-2 py-2 text-xs font-bold transition sm:text-sm ${
+                        origem === opt.value
+                          ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-stone-800">
+                  Tipo de entrega
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { value: "retirada", label: "Retirada" },
+                      { value: "delivery", label: "Delivery" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setTipoEntrega(opt.value);
+                        if (opt.value === "retirada") {
+                          setTaxaInput("0,00");
+                        }
+                      }}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+                        tipoEntrega === opt.value
+                          ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Cliente opcional */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="cliente-select" className="text-sm font-semibold text-stone-800">
+                  Cliente (opcional)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setNewCustomerOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#9A3412] hover:underline"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Novo cliente rápido
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={customerFilter}
+                  onChange={(e) => setCustomerFilter(e.target.value)}
+                  placeholder="Filtrar cliente por nome ou telefone..."
+                  className="min-h-11 rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                />
+                <select
+                  id="cliente-select"
+                  value={clienteId}
+                  onChange={(e) => setClienteId(e.target.value)}
+                  className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#9A3412]"
+                >
+                  <option value="">Sem cliente vinculado</option>
+                  {filteredCustomers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                      {c.telefone ? ` (${c.telefone})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {tipoEntrega === "delivery" ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="endereco-entrega"
+                    className="mb-1.5 block text-sm font-semibold text-stone-800"
+                  >
+                    Endereço de entrega *
+                  </label>
+                  <input
+                    id="endereco-entrega"
+                    type="text"
+                    value={enderecoEntrega}
+                    onChange={(e) => setEnderecoEntrega(e.target.value)}
+                    placeholder="Rua, número, bairro e referência"
+                    className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="taxa-entrega"
+                    className="mb-1.5 block text-sm font-semibold text-stone-800"
+                  >
+                    Taxa de entrega (R$)
+                  </label>
+                  <input
+                    id="taxa-entrega"
+                    type="text"
+                    inputMode="decimal"
+                    value={taxaInput}
+                    onChange={(e) => setTaxaInput(e.target.value)}
+                    placeholder="0,00"
+                    className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="horario-agendado"
+                  className="mb-1.5 block text-sm font-semibold text-stone-800"
+                >
+                  Agendamento para hoje (opcional)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="horario-agendado"
+                    type="time"
+                    value={horarioInput}
+                    onChange={(e) => setHorarioInput(e.target.value)}
+                    className="tabular-nums min-h-11 flex-1 rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  />
+                  {horarioInput ? (
+                    <button
+                      type="button"
+                      onClick={() => setHorarioInput("")}
+                      className="min-h-11 rounded-xl border border-stone-300 px-3 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+                    >
+                      Limpar
+                    </button>
+                  ) : null}
+                </div>
+                <p className="mt-1 text-xs text-stone-500">
+                  Deixe vazio para pedido imediato. Delivery agendado prepara 30 min antes.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="obs-pedido"
+                  className="mb-1.5 block text-sm font-semibold text-stone-800"
+                >
+                  Observações gerais
+                </label>
+                <input
+                  id="obs-pedido"
+                  type="text"
+                  value={observacoes}
+                  onChange={(e) => setObservacoes(e.target.value)}
+                  placeholder="Ex.: cortar em 4 partes, troco..."
+                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Seleção de Produtos */}
+          <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-stone-900">2. Itens do Cardápio</h2>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Buscar produto..."
+                  className="min-h-10 w-full rounded-xl border border-stone-300 pr-3 pl-9 text-sm outline-none focus:border-[#9A3412]"
+                />
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="space-y-2.5">
+                {[1, 2, 3].map((s) => (
+                  <div key={s} className="h-20 animate-pulse rounded-xl bg-stone-100" />
+                ))}
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <p className="rounded-xl bg-stone-50 p-4 text-sm text-stone-600">
+                Nenhum produto ativo encontrado. Cadastre produtos na aba Cardápio.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredProducts.map((product) => {
+                  const stock = stockByProduct.get(product.id);
+                  const currentItem = cart[product.id];
+                  const qty = currentItem?.quantidade ?? 0;
+
+                  return (
+                    <div
+                      key={product.id}
+                      className={`rounded-2xl border p-3.5 transition ${
+                        qty > 0
+                          ? "border-[#9A3412]/50 bg-orange-50/40"
+                          : "border-stone-200 bg-white"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-bold text-stone-900">{product.nome}</p>
+                            <span className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                              {formatBRL(product.preco)}
+                            </span>
+                          </div>
+                          {product.descricao ? (
+                            <p className="text-xs text-stone-500">{product.descricao}</p>
+                          ) : null}
+                          <p className="mt-1 text-xs font-medium text-stone-600">
+                            {product.tipo_estoque === "sem_controle"
+                              ? "Sem controle de estoque"
+                              : stock
+                                ? `Disponível sem reserva: ${stock.sem_reserva} (${stock.local})`
+                                : "Saldo ainda não lançado (0 disponível)"}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => adjustItem(product, -1)}
+                            disabled={qty === 0}
+                            aria-label={`Diminuir ${product.nome}`}
+                            className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 disabled:opacity-40"
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                          <span className="tabular-nums w-8 text-center text-base font-extrabold text-stone-900">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => adjustItem(product, 1)}
+                            aria-label={`Adicionar ${product.nome}`}
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#9A3412] text-white hover:bg-[#7C2D12]"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {qty > 0 ? (
+                        <input
+                          type="text"
+                          value={currentItem.observacoes}
+                          onChange={(e) => updateItemObs(product.id, e.target.value)}
+                          placeholder="Observação do item (opcional)..."
+                          className="mt-2.5 min-h-9 w-full rounded-lg border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Coluna Direita: Resumo */}
+        <aside className="lg:col-span-4">
+          <div className="sticky top-6 space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <h2 className="text-base font-bold text-stone-900">Resumo do Pedido</h2>
+
+            {cartItems.length === 0 ? (
+              <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-500">
+                Selecione ao menos 1 item para confirmar o pedido.
+              </p>
+            ) : (
+              <ul className="divide-y divide-stone-100 text-sm">
+                {cartItems.map((item) => (
+                  <li key={item.product.id} className="flex items-start justify-between gap-2 py-2">
+                    <div>
+                      <p className="font-semibold text-stone-900">
+                        {item.quantidade}x {item.product.nome}
+                      </p>
+                      {item.observacoes ? (
+                        <p className="text-xs text-stone-500">{item.observacoes}</p>
+                      ) : null}
+                    </div>
+                    <span className="tabular-nums font-bold text-stone-800">
+                      {formatBRL(multiplyDecimalString(item.product.preco, item.quantidade))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="space-y-1.5 border-t border-stone-200 pt-3 text-sm">
+              <div className="flex justify-between text-stone-600">
+                <span>Subtotal itens</span>
+                <span className="tabular-nums font-semibold">{formatBRL(itemsSubtotal)}</span>
+              </div>
+              <div className="flex justify-between text-stone-600">
+                <span>Taxa de entrega</span>
+                <span className="tabular-nums font-semibold">
+                  {deliveryFeeDecimal ? formatBRL(deliveryFeeDecimal) : "Inválida"}
+                </span>
+              </div>
+              <div className="flex justify-between pt-1 text-base font-extrabold text-stone-900">
+                <span>Total estimado</span>
+                <span className="tabular-nums text-[#9A3412]">{formatBRL(estimatedTotal)}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2">
+              <button
+                type="button"
+                disabled={submitting !== null}
+                onClick={() => void submitOrder(true)}
+                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#7C2D12] disabled:opacity-60"
+              >
+                {submitting === "confirm" ? "Confirmando..." : "Criar e Confirmar Pedido"}
+              </button>
+              <button
+                type="button"
+                disabled={submitting !== null}
+                onClick={() => void submitOrder(false)}
+                className="flex min-h-11 w-full items-center justify-center rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-800 hover:bg-stone-50 disabled:opacity-60"
+              >
+                {submitting === "draft" ? "Salvando..." : "Salvar como Rascunho"}
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Modal Cadastro Rápido de Cliente */}
+      <Modal
+        open={newCustomerOpen}
+        onClose={() => setNewCustomerOpen(false)}
+        title="Cadastro Rápido de Cliente"
+      >
+        <form onSubmit={handleQuickCustomer} className="space-y-4">
+          <div>
+            <label htmlFor="quick-name" className="mb-1.5 block text-sm font-semibold text-stone-800">
+              Nome *
+            </label>
+            <input
+              id="quick-name"
+              type="text"
+              required
+              value={newCustomerName}
+              onChange={(e) => setNewCustomerName(e.target.value)}
+              placeholder="Nome do cliente"
+              className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+            />
+          </div>
+          <div>
+            <label htmlFor="quick-phone" className="mb-1.5 block text-sm font-semibold text-stone-800">
+              Telefone (opcional)
+            </label>
+            <input
+              id="quick-phone"
+              type="tel"
+              value={newCustomerPhone}
+              onChange={(e) => setNewCustomerPhone(e.target.value)}
+              placeholder="(11) 99999-9999"
+              className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setNewCustomerOpen(false)}
+              className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={creatingCustomer}
+              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+            >
+              {creatingCustomer ? "Salvando..." : "Cadastrar"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
