@@ -184,3 +184,48 @@ def test_stock_adjustment_requires_reason(client):
         },
     )
     assert response.status_code == 422
+
+
+def test_confirmed_order_can_add_item_and_reconfirm_reservations(client, monkeypatch):
+    order_id, product_id = uuid4(), uuid4()
+    queries = []
+
+    def fake_fetch_one(_conn, query, params=()):
+        queries.append(query)
+        if "SELECT * FROM public.pedidos WHERE id = %s FOR UPDATE" in query:
+            return {
+                "id": order_id,
+                "status": "confirmado",
+                "confirmado_em": datetime.now(SAO_PAULO),
+            }
+        if "UPDATE public.pedidos SET status = 'rascunho'" in query:
+            return {"id": order_id}
+        if "FROM public.produtos" in query:
+            return {"id": product_id, "preco": Decimal("44.90"), "ativo": True}
+        if "INSERT INTO public.itens_pedido" in query:
+            return {
+                "id": uuid4(),
+                "pedido_id": order_id,
+                "produto_id": product_id,
+                "quantidade": params[2],
+                "preco_unitario": params[3],
+                "observacoes": params[4],
+            }
+        if "SELECT count(*) AS total FROM public.itens_pedido" in query:
+            return {"total": 2}
+        if "SELECT public.confirmar_pedido" in query:
+            return {"confirmar_pedido": None}
+        if "UPDATE public.pedidos SET confirmado_em" in query:
+            return {"id": order_id}
+        raise AssertionError(query)
+
+    monkeypatch.setattr(orders, "fetch_one", fake_fetch_one)
+    monkeypatch.setattr(orders, "fetch_all", lambda _conn, _q, _p=(): [])
+    response = client.post(
+        f"/pedidos/{order_id}/itens",
+        json={"produto_id": str(product_id), "quantidade": 1, "observacoes": "Cortado"},
+    )
+    assert response.status_code == 201
+    assert response.json()["observacoes"] == "Cortado"
+    assert any("confirmar_pedido" in q for q in queries)
+

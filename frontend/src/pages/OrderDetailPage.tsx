@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
   CreditCard,
+  Edit3,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -20,6 +21,12 @@ import {
 } from "../components/StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
+import {
+  buildChickenObservation,
+  isChickenProduct,
+  parseChickenObservation,
+  type ChickenCut,
+} from "../lib/chickenCut";
 import {
   buildTodaySaoPauloISO,
   extractTimeHHMM,
@@ -37,6 +44,7 @@ import type {
   Customer,
   DeliveryType,
   OrderDetail,
+  OrderItem,
   OrderOrigin,
   PaymentMethod,
   Product,
@@ -44,6 +52,7 @@ import type {
 
 export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
 
@@ -54,7 +63,7 @@ export function OrderDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  // Edição de metadados de rascunho
+  // Edição de metadados do pedido (rascunho ou confirmado/em andamento)
   const [editOpen, setEditOpen] = useState(false);
   const [editOrigem, setEditOrigem] = useState<OrderOrigin>("presencial");
   const [editEntrega, setEditEntrega] = useState<DeliveryType>("retirada");
@@ -64,11 +73,17 @@ export function OrderDetailPage() {
   const [editObs, setEditObs] = useState("");
   const [editClienteId, setEditClienteId] = useState("");
 
-  // Adicionar item no rascunho
+  // Adicionar item
   const [addItemOpen, setAddItemOpen] = useState(false);
   const [newItemProductId, setNewItemProductId] = useState("");
   const [newItemQty, setNewItemQty] = useState("1");
+  const [newItemCut, setNewItemCut] = useState<ChickenCut>("Inteiro");
   const [newItemObs, setNewItemObs] = useState("");
+
+  // Editar observação / corte de um item existente
+  const [editingItem, setEditingItem] = useState<OrderItem | null>(null);
+  const [editItemCut, setEditItemCut] = useState<ChickenCut>("Inteiro");
+  const [editItemObs, setEditItemObs] = useState("");
 
   // Cancelamento com confirmação
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -104,11 +119,17 @@ export function OrderDetailPage() {
   }, [loadOrder]);
 
   const customerName = useMemo(() => {
-    if (!order?.cliente_id) {
+    if (!order) {
+      return null;
+    }
+    if (order.cliente_nome) {
+      return order.cliente_nome;
+    }
+    if (!order.cliente_id) {
       return null;
     }
     return customers.find((c) => c.id === order.cliente_id)?.nome ?? "Cliente cadastrado";
-  }, [order?.cliente_id, customers]);
+  }, [order, customers]);
 
   const remainingCents = useMemo(() => {
     if (!order) {
@@ -123,7 +144,7 @@ export function OrderDetailPage() {
     }
   }, [order, remainingCents, payValor]);
 
-  function openEditDraft() {
+  const openEditOrder = useCallback(() => {
     if (!order) {
       return;
     }
@@ -135,9 +156,16 @@ export function OrderDetailPage() {
     setEditObs(order.observacoes ?? "");
     setEditClienteId(order.cliente_id ?? "");
     setEditOpen(true);
-  }
+  }, [order]);
 
-  async function saveDraftMeta(event: FormEvent) {
+  useEffect(() => {
+    if (order && searchParams.get("editar") === "1") {
+      openEditOrder();
+      setSearchParams({}, { replace: true });
+    }
+  }, [order, searchParams, setSearchParams, openEditOrder]);
+
+  async function saveOrderMeta(event: FormEvent) {
     event.preventDefault();
     if (!order) {
       return;
@@ -145,6 +173,10 @@ export function OrderDetailPage() {
     const taxa = editEntrega === "retirada" ? "0.00" : parseUserMoneyInput(editTaxa);
     if (!taxa) {
       showToast("Informe uma taxa de entrega válida.", "error");
+      return;
+    }
+    if (editEntrega === "delivery" && order.status !== "rascunho" && !editEndereco.trim()) {
+      showToast("Informe o endereço de entrega para delivery.", "error");
       return;
     }
     let scheduled: string | null = null;
@@ -155,7 +187,7 @@ export function OrderDetailPage() {
         return;
       }
     }
-    setBusyAction("edit-draft");
+    setBusyAction("edit-order");
     try {
       const updated = await api.orders.update(order.id, {
         cliente_id: editClienteId || null,
@@ -168,13 +200,18 @@ export function OrderDetailPage() {
       });
       setOrder(updated);
       setEditOpen(false);
-      showToast("Rascunho atualizado.", "success");
+      showToast("Dados do pedido atualizados.", "success");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Falha ao salvar alterações.", "error");
     } finally {
       setBusyAction(null);
     }
   }
+
+  const selectedNewProduct = useMemo(
+    () => products.find((p) => p.id === newItemProductId),
+    [products, newItemProductId]
+  );
 
   async function handleAddItem(event: FormEvent) {
     event.preventDefault();
@@ -186,18 +223,22 @@ export function OrderDetailPage() {
       showToast("Quantidade deve ser maior que zero.", "error");
       return;
     }
+    const isChicken = selectedNewProduct ? isChickenProduct(selectedNewProduct) : false;
+    const obs = buildChickenObservation(isChicken, newItemCut, newItemObs);
+
     setBusyAction("add-item");
     try {
       await api.orders.addItem(order.id, {
         produto_id: newItemProductId,
         quantidade: qty,
-        observacoes: newItemObs.trim() || null,
+        observacoes: obs,
       });
       setAddItemOpen(false);
       setNewItemQty("1");
+      setNewItemCut("Inteiro");
       setNewItemObs("");
       await loadOrder();
-      showToast("Item adicionado ao rascunho.", "success");
+      showToast("Item adicionado ao pedido.", "success");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Erro ao adicionar item.", "error");
     } finally {
@@ -213,8 +254,45 @@ export function OrderDetailPage() {
     try {
       await api.orders.updateItem(order.id, itemId, { quantidade: newQty });
       await loadOrder();
+      showToast("Quantidade atualizada.", "success");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Erro ao alterar quantidade.", "error");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function openEditItemModal(item: OrderItem) {
+    const parsed = parseChickenObservation(item.observacoes);
+    setEditingItem(item);
+    setEditItemCut(parsed.cut ?? "Inteiro");
+    setEditItemObs(parsed.extraNote);
+  }
+
+  async function handleSaveItemObs(event: FormEvent) {
+    event.preventDefault();
+    if (!order || !editingItem) {
+      return;
+    }
+    const prod = products.find((p) => p.id === editingItem.produto_id);
+    const chicken = prod
+      ? isChickenProduct(prod)
+      : isChickenProduct({ nome: editingItem.produto_nome });
+    const nextObs = buildChickenObservation(chicken, editItemCut, editItemObs);
+
+    setBusyAction(`obs-${editingItem.id}`);
+    try {
+      await api.orders.updateItem(order.id, editingItem.id, {
+        observacoes: nextObs,
+      });
+      setEditingItem(null);
+      await loadOrder();
+      showToast("Observação do item atualizada.", "success");
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Erro ao atualizar item.",
+        "error"
+      );
     } finally {
       setBusyAction(null);
     }
@@ -324,6 +402,7 @@ export function OrderDetailPage() {
   }
 
   const isDraft = order.status === "rascunho";
+  const isEditable = order.status !== "concluido" && order.status !== "cancelado";
   const canCancel = order.status === "rascunho" || order.status === "confirmado";
   const canPay = order.status !== "rascunho" && order.status !== "cancelado";
 
@@ -354,8 +433,11 @@ export function OrderDetailPage() {
                 <>
                   {" "}
                   · Cliente: <strong>{customerName}</strong>
+                  {order.cliente_telefone ? ` (${order.cliente_telefone})` : ""}
                 </>
-              ) : null}
+              ) : (
+                " · Sem cliente vinculado"
+              )}
               {order.horario_agendado ? (
                 <>
                   {" "}
@@ -373,30 +455,32 @@ export function OrderDetailPage() {
 
         {/* Barra de ações do pedido */}
         <div className="flex flex-wrap gap-2">
+          {isEditable ? (
+            <button
+              type="button"
+              onClick={openEditOrder}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-50"
+            >
+              <Edit3 className="h-4 w-4" />
+              Editar dados do pedido
+            </button>
+          ) : null}
+
           {isDraft ? (
-            <>
-              <button
-                type="button"
-                onClick={openEditDraft}
-                className="min-h-11 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-50"
-              >
-                Editar dados
-              </button>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  void runTransition(
-                    "confirm",
-                    api.orders.confirm,
-                    "Pedido confirmado e estoque reservado."
-                  )
-                }
-                className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-60"
-              >
-                {busyAction === "confirm" ? "Confirmando..." : "Confirmar Pedido"}
-              </button>
-            </>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() =>
+                void runTransition(
+                  "confirm",
+                  api.orders.confirm,
+                  "Pedido confirmado e estoque reservado."
+                )
+              }
+              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-60"
+            >
+              {busyAction === "confirm" ? "Confirmando..." : "Confirmar Pedido"}
+            </button>
           ) : null}
 
           {order.status === "confirmado" ? (
@@ -407,12 +491,12 @@ export function OrderDetailPage() {
                 void runTransition(
                   "prepare",
                   api.orders.prepare,
-                  "Preparação iniciada e baixa física registrada."
+                  "Preparação iniciada."
                 )
               }
               className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-60"
             >
-              {busyAction === "prepare" ? "Iniciando..." : "Iniciar Preparação (Baixar Estoque)"}
+              {busyAction === "prepare" ? "Iniciando..." : "Iniciar Preparação"}
             </button>
           ) : null}
 
@@ -495,12 +579,21 @@ export function OrderDetailPage() {
 
           <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-stone-900">Itens do Pedido</h2>
-              {isDraft ? (
+              <div>
+                <h2 className="text-base font-bold text-stone-900">Itens do Pedido</h2>
+                {isEditable ? (
+                  <p className="text-xs text-stone-500">
+                    Você pode adicionar itens, ajustar quantidades ou trocar Inteiro/Cortado.
+                  </p>
+                ) : null}
+              </div>
+              {isEditable ? (
                 <button
                   type="button"
                   onClick={() => {
                     setNewItemProductId(products[0]?.id ?? "");
+                    setNewItemCut("Inteiro");
+                    setNewItemObs("");
                     setAddItemOpen(true);
                   }}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-orange-50 px-3.5 text-xs font-bold text-[#9A3412] hover:bg-orange-100"
@@ -513,7 +606,7 @@ export function OrderDetailPage() {
 
             {order.itens.length === 0 ? (
               <p className="rounded-xl bg-stone-50 p-4 text-sm text-stone-500">
-                Nenhum item adicionado ainda neste rascunho.
+                Nenhum item adicionado ainda neste pedido.
               </p>
             ) : (
               <div className="divide-y divide-stone-100">
@@ -527,14 +620,30 @@ export function OrderDetailPage() {
                         <p className="font-bold text-stone-900">{item.produto_nome}</p>
                         <ReservaBadge status={item.reserva_status} />
                       </div>
-                      <p className="tabular-nums text-xs text-stone-500">
-                        Unitário: {formatBRL(item.preco_unitario)}
-                        {item.observacoes ? ` · Obs.: ${item.observacoes}` : ""}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                        <span className="tabular-nums">
+                          Unitário: {formatBRL(item.preco_unitario)}
+                        </span>
+                        {item.observacoes ? (
+                          <span className="rounded-md bg-orange-100 px-2 py-0.5 font-bold text-[#9A3412]">
+                            {item.observacoes}
+                          </span>
+                        ) : null}
+                        {isEditable ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditItemModal(item)}
+                            className="inline-flex items-center gap-1 font-bold text-[#9A3412] hover:underline"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            {item.observacoes ? "Alterar corte/obs." : "Definir Inteiro/Cortado"}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-3">
-                      {isDraft ? (
+                      {isEditable ? (
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -790,13 +899,13 @@ export function OrderDetailPage() {
         </div>
       </div>
 
-      {/* Modal editar dados do rascunho */}
+      {/* Modal editar dados do pedido */}
       <Modal
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        title={`Editar Rascunho #${order.numero}`}
+        title={`Editar Pedido #${order.numero}`}
       >
-        <form onSubmit={saveDraftMeta} className="space-y-4">
+        <form onSubmit={saveOrderMeta} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-stone-700">Origem</label>
@@ -840,6 +949,7 @@ export function OrderDetailPage() {
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nome}
+                  {c.telefone ? ` (${c.telefone})` : ""}
                 </option>
               ))}
             </select>
@@ -902,10 +1012,10 @@ export function OrderDetailPage() {
             </button>
             <button
               type="submit"
-              disabled={busyAction === "edit-draft"}
+              disabled={busyAction === "edit-order"}
               className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
             >
-              Salvar
+              {busyAction === "edit-order" ? "Salvando..." : "Salvar alterações"}
             </button>
           </div>
         </form>
@@ -915,7 +1025,7 @@ export function OrderDetailPage() {
       <Modal
         open={addItemOpen}
         onClose={() => setAddItemOpen(false)}
-        title="Adicionar Item ao Rascunho"
+        title="Adicionar Item ao Pedido"
       >
         <form onSubmit={handleAddItem} className="space-y-4">
           <div>
@@ -933,6 +1043,7 @@ export function OrderDetailPage() {
               ))}
             </select>
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-stone-700">Quantidade</label>
             <input
@@ -944,14 +1055,40 @@ export function OrderDetailPage() {
               className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
             />
           </div>
+
+          {selectedNewProduct && isChickenProduct(selectedNewProduct) ? (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-stone-700">
+                Como preparar o frango
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(["Inteiro", "Cortado"] as const).map((cutOption) => (
+                  <button
+                    key={cutOption}
+                    type="button"
+                    onClick={() => setNewItemCut(cutOption)}
+                    className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+                      newItemCut === cutOption
+                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                    }`}
+                  >
+                    {cutOption}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-stone-700">
-              Observação (opcional)
+              Observação adicional (opcional)
             </label>
             <input
               type="text"
               value={newItemObs}
               onChange={(e) => setNewItemObs(e.target.value)}
+              placeholder="Ex.: bem passado, sem farofa..."
               className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
             />
           </div>
@@ -968,10 +1105,81 @@ export function OrderDetailPage() {
               disabled={busyAction === "add-item"}
               className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
             >
-              Adicionar
+              {busyAction === "add-item" ? "Adicionando..." : "Adicionar"}
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal editar corte / observação de item existente */}
+      <Modal
+        open={editingItem !== null}
+        onClose={() => setEditingItem(null)}
+        title={editingItem ? `Editar Item: ${editingItem.produto_nome}` : ""}
+      >
+        {editingItem ? (
+          <form onSubmit={handleSaveItemObs} className="space-y-4">
+            {(() => {
+              const prod = products.find((p) => p.id === editingItem.produto_id);
+              const chicken = prod
+                ? isChickenProduct(prod)
+                : isChickenProduct({ nome: editingItem.produto_nome });
+              return chicken ? (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-stone-700">
+                    Como preparar o frango
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["Inteiro", "Cortado"] as const).map((cutOption) => (
+                      <button
+                        key={cutOption}
+                        type="button"
+                        onClick={() => setEditItemCut(cutOption)}
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+                          editItemCut === cutOption
+                            ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                            : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                        }`}
+                      >
+                        {cutOption}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null;
+            })()}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-stone-700">
+                Observação adicional (opcional)
+              </label>
+              <input
+                type="text"
+                value={editItemObs}
+                onChange={(e) => setEditItemObs(e.target.value)}
+                placeholder="Ex.: bem passado, sem farofa..."
+                className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction !== null}
+                className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              >
+                Salvar item
+              </button>
+            </div>
+          </form>
+        ) : null}
       </Modal>
 
       {/* Modal confirmar cancelamento */}

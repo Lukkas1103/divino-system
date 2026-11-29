@@ -1,11 +1,15 @@
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
+import ssl
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
-import ssl
 
 from fastapi import HTTPException, Request
-from pg8000 import dbapi
+
+try:
+    from pg8000 import dbapi
+except ImportError:  # pragma: no cover
+    dbapi = None
 
 from app.config import get_settings
 from app.errors import database_exception_to_http
@@ -21,7 +25,6 @@ async def lifespan(app):
         yield
         return
 
-    # Keep the existing local psycopg pool out of the Worker import path.
     from psycopg.rows import dict_row
     from psycopg_pool import ConnectionPool
 
@@ -41,6 +44,12 @@ async def lifespan(app):
 
 
 def _connect_local(database_url: str):
+    if dbapi is None:
+        from psycopg import connect
+        from psycopg.rows import dict_row
+
+        return connect(database_url, row_factory=dict_row, connect_timeout=10)
+
     parsed = urlsplit(database_url)
     if parsed.scheme not in {"postgres", "postgresql"}:
         raise ValueError("DATABASE_URL deve usar postgres:// ou postgresql://")
@@ -63,7 +72,7 @@ def _connect_worker(request: Request):
         hyperdrive = request.scope["env"].HYPERDRIVE
     except (KeyError, AttributeError, TypeError):
         raise HTTPException(
-            status_code=503, detail="Conex�o com banco n�o configurada"
+            status_code=503, detail="Conexão com banco não configurada"
         ) from None
 
     return dbapi.connect(
@@ -104,7 +113,7 @@ def database_connection(request: Request) -> Iterator[Connection]:
             raise translated from None
         if isinstance(exc, (ValueError, TypeError)):
             raise HTTPException(
-                status_code=503, detail="Conex�o com banco indispon�vel"
+                status_code=503, detail="Conexão com banco indisponível"
             ) from None
         raise
 

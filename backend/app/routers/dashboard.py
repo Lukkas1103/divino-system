@@ -16,10 +16,19 @@ def operational_dashboard(conn: Connection = Depends(get_conn)):
     )
     chicken = fetch_one(
         conn,
-        """SELECT COALESCE(SUM(quantidade_fisica) FILTER (WHERE local = 'congelado'), 0)::bigint AS congelados,
-                  COALESCE(SUM(quantidade_fisica) FILTER (WHERE local = 'frangueira'), 0)::bigint AS frangueira,
-                  COALESCE(SUM(reservados) FILTER (WHERE local = 'frangueira'), 0)::bigint AS reservados,
-                  COALESCE(SUM(sem_reserva) FILTER (WHERE local = 'frangueira'), 0)::bigint AS sem_reserva
-        FROM public.disponibilidade_estoque WHERE tipo_estoque = 'frango'""",
+        """WITH em_loja AS (
+            SELECT COALESCE(SUM(i.quantidade), 0)::bigint AS qtd
+            FROM public.itens_pedido i
+            JOIN public.pedidos p ON p.id = i.pedido_id
+            JOIN public.produtos pr ON pr.id = i.produto_id
+            WHERE pr.tipo_estoque = 'frango'
+              AND p.status IN ('em_preparacao', 'pronto')
+        )
+        SELECT COALESCE(SUM(d.quantidade_fisica) FILTER (WHERE d.local = 'congelado'), 0)::bigint AS congelados,
+               (COALESCE(SUM(d.quantidade_fisica) FILTER (WHERE d.local = 'frangueira'), 0)::bigint + (SELECT qtd FROM em_loja)) AS frangueira,
+               (COALESCE(SUM(d.reservados) FILTER (WHERE d.local = 'frangueira'), 0)::bigint + (SELECT qtd FROM em_loja)) AS reservados,
+               COALESCE(SUM(d.sem_reserva) FILTER (WHERE d.local = 'frangueira'), 0)::bigint AS sem_reserva
+        FROM public.disponibilidade_estoque d
+        WHERE d.tipo_estoque = 'frango'""",
     )
     return as_json({"pedidos_abertos": statuses, "frangos": chicken})

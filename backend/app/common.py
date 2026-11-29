@@ -27,17 +27,17 @@ def as_json(value):
 
 def require_row(row: dict | None, name: str = "Registro") -> dict:
     if row is None:
-        raise HTTPException(status_code=404, detail=f"{name} n�o encontrado")
+        raise HTTPException(status_code=404, detail=f"{name} não encontrado")
     return row
 
 
 def update_fields(conn, table: str, record_id: UUID, values: dict) -> dict:
     """Update only an explicit, validated set of columns."""
     if not values:
-        raise HTTPException(status_code=422, detail="Nenhuma altera��o informada")
+        raise HTTPException(status_code=422, detail="Nenhuma alteração informada")
     identifiers = (table, *values.keys())
     if any(not name.replace("_", "").isalnum() or name[0].isdigit() for name in identifiers):
-        raise HTTPException(status_code=422, detail="Nome de campo inv�lido")
+        raise HTTPException(status_code=422, detail="Nome de campo inválido")
     quoted_table = '"' + table.replace('"', '""') + '"'
     assignments = ", ".join(
         '"' + key.replace('"', '""') + '" = %s' for key in values
@@ -59,7 +59,7 @@ def validate_schedule(value: datetime | None) -> None:
     if local.date() != now.date():
         raise HTTPException(
             status_code=422,
-            detail="Agendamento permitido somente para hoje em S�o Paulo",
+            detail="Agendamento permitido somente para hoje em São Paulo",
         )
     if local <= now:
-        raise HTTPException(status_code=422, detail="Hor�rio agendado j� passou")
+        raise HTTPException(status_code=422, detail="Horário agendado já passou")

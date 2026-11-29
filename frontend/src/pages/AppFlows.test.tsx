@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../context/ToastContext";
 import { DashboardPage } from "../pages/DashboardPage";
 import { LoginPage } from "../pages/LoginPage";
+import { QueuePage } from "../pages/QueuePage";
 import { StockPage } from "../pages/StockPage";
 import { api } from "../lib/api";
+import { buildChickenObservation, parseChickenObservation } from "../lib/chickenCut";
 
 const mockLogin = vi.fn();
 
@@ -131,5 +133,63 @@ describe("Operational pages", () => {
         motivo: null,
       })
     );
+  });
+
+  it("formats and parses Inteiro / Cortado chicken observations", () => {
+    expect(buildChickenObservation(true, "Cortado", "")).toBe("Cortado");
+    expect(buildChickenObservation(true, "Inteiro", "Bem passado")).toBe(
+      "Inteiro · Bem passado"
+    );
+    expect(parseChickenObservation("Cortado · Sem farofa")).toEqual({
+      cut: "Cortado",
+      extraNote: "Sem farofa",
+    });
+  });
+
+  it("renders full order details (customer, items, cut, delivery fee, total) on QueuePage", async () => {
+    vi.spyOn(api, "queue").mockResolvedValueOnce([
+      {
+        id: "ord-2",
+        numero: 2,
+        origem: "whatsapp",
+        cliente_nome: "Carlos Silva",
+        cliente_telefone: "22999990000",
+        tipo_entrega: "delivery",
+        status: "em_preparacao",
+        horario_agendado: "2026-11-29T20:00:00-03:00",
+        horario_previsto_preparacao: "2026-11-29T19:30:00-03:00",
+        endereco_entrega: "R. das Casuarinas, 2",
+        observacoes: "Tocar campainha",
+        taxa_entrega: "5.00",
+        valor_total: "49.90",
+        valor_pago: "49.90",
+        itens: [
+          {
+            id: "it-1",
+            pedido_id: "ord-2",
+            produto_id: "prod-1",
+            produto_nome: "Frango Assado + Farofa + Batata",
+            quantidade: 1,
+            preco_unitario: "44.90",
+            observacoes: "Cortado",
+            reserva_status: "consumida",
+            quantidade_reservada: 1,
+          },
+        ],
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <QueuePage />
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText("Carlos Silva")).toBeInTheDocument());
+    expect(screen.getByText(/Frango Assado \+ Farofa \+ Batata/)).toBeInTheDocument();
+    expect(screen.getByText("Cortado")).toBeInTheDocument();
+    expect(screen.getByText(/R\. das Casuarinas, 2/)).toBeInTheDocument();
   });
 });

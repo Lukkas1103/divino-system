@@ -118,10 +118,24 @@ export interface CustomerInput {
   telefone: string | null;
 }
 
+export interface OrderItem {
+  id: string;
+  pedido_id: string;
+  produto_id: string;
+  produto_nome: string;
+  quantidade: number;
+  preco_unitario: string;
+  observacoes: string | null;
+  reserva_status: ReservaStatus | null;
+  quantidade_reservada: number | null;
+}
+
 export interface OrderSummary {
   id: string;
   numero: number;
   cliente_id: string | null;
+  cliente_nome?: string | null;
+  cliente_telefone?: string | null;
   origem: OrderOrigin;
   tipo_entrega: DeliveryType;
   status: OrderStatus;
@@ -135,18 +149,7 @@ export interface OrderSummary {
   confirmado_em: string | null;
   inicio_preparacao_em: string | null;
   cancelado_em: string | null;
-}
-
-export interface OrderItem {
-  id: string;
-  pedido_id: string;
-  produto_id: string;
-  produto_nome: string;
-  quantidade: number;
-  preco_unitario: string;
-  observacoes: string | null;
-  reserva_status: ReservaStatus | null;
-  quantidade_reservada: number | null;
+  itens?: OrderItem[];
 }
 
 export interface Payment {
@@ -166,6 +169,17 @@ export interface OrderDetail extends OrderSummary {
   aviso_pagamento?: string;
 }
 
+export interface ItemCreateInput {
+  produto_id: string;
+  quantidade: number;
+  observacoes: string | null;
+}
+
+export interface ItemPatchInput {
+  quantidade?: number;
+  observacoes?: string | null;
+}
+
 export interface OrderCreateInput {
   cliente_id: string | null;
   origem: OrderOrigin;
@@ -174,6 +188,8 @@ export interface OrderCreateInput {
   horario_agendado: string | null;
   taxa_entrega: string;
   observacoes: string | null;
+  itens?: ItemCreateInput[];
+  confirmar?: boolean;
 }
 
 export interface OrderPatchInput {
@@ -183,17 +199,6 @@ export interface OrderPatchInput {
   endereco_entrega?: string | null;
   horario_agendado?: string | null;
   taxa_entrega?: string;
-  observacoes?: string | null;
-}
-
-export interface ItemCreateInput {
-  produto_id: string;
-  quantidade: number;
-  observacoes: string | null;
-}
-
-export interface ItemPatchInput {
-  quantidade?: number;
   observacoes?: string | null;
 }
 
@@ -210,10 +215,18 @@ export interface PaymentPatchInput {
 export interface QueueEntry {
   id: string;
   numero: number;
+  origem?: OrderOrigin;
+  cliente_id?: string | null;
+  cliente_nome?: string | null;
+  cliente_telefone?: string | null;
   tipo_entrega: DeliveryType;
   status: OrderStatus;
   horario_agendado: string | null;
   horario_previsto_preparacao: string | null;
   endereco_entrega: string | null;
   observacoes: string | null;
+  taxa_entrega?: string;
+  valor_total?: string;
+  valor_pago?: string;
+  itens?: OrderItem[];
 }

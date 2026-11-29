@@ -49,5 +49,5 @@ def patch_customer(customer_id: UUID, payload: CustomerPatch, conn: Connection =
     )
     values = payload.model_dump(exclude_unset=True)
     if "nome" in values and values["nome"] is None:
-        raise HTTPException(status_code=422, detail="Nome n�o pode ser nulo")
+        raise HTTPException(status_code=422, detail="Nome não pode ser nulo")
     return as_json(update_fields(conn, "clientes", row["id"], values))

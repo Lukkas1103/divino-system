@@ -63,7 +63,7 @@ def patch_product(product_id: UUID, payload: ProductPatch, conn: Connection = De
     values = payload.model_dump(exclude_unset=True)
     for required in ("nome", "preco", "tipo_estoque", "ativo"):
         if required in values and values[required] is None:
-            raise HTTPException(status_code=422, detail=f"{required} n�o pode ser nulo")
+            raise HTTPException(status_code=422, detail=f"{required} não pode ser nulo")
     if "tipo_estoque" in values and values["tipo_estoque"] != current["tipo_estoque"]:
         used = fetch_one(
             conn,
@@ -74,6 +74,6 @@ def patch_product(product_id: UUID, payload: ProductPatch, conn: Connection = De
         if used:
             raise HTTPException(
                 status_code=409,
-                detail="Tipo de estoque n�o pode mudar ap�s uso do produto",
+                detail="Tipo de estoque não pode mudar após uso do produto",
             )
     return as_json(update_fields(conn, "produtos", product_id, values))

@@ -107,6 +107,17 @@ class MovementCreate(InputModel):
         return self
 
 
+class ItemCreate(InputModel):
+    produto_id: UUID
+    quantidade: int = Field(gt=0)
+    observacoes: str | None = None
+
+
+class ItemPatch(InputModel):
+    quantidade: int | None = Field(default=None, gt=0)
+    observacoes: str | None = None
+
+
 class OrderCreate(InputModel):
     cliente_id: UUID | None = None
     origem: Literal["presencial", "telefone", "whatsapp"] = "presencial"
@@ -115,6 +126,8 @@ class OrderCreate(InputModel):
     horario_agendado: datetime | None = None
     taxa_entrega: Money = Decimal(0)
     observacoes: str | None = None
+    itens: list[ItemCreate] | None = None
+    confirmar: bool = False
 
     @field_validator("horario_agendado")
     @classmethod
@@ -137,17 +150,6 @@ class OrderPatch(InputModel):
     @classmethod
     def timezone_required(cls, value):
         return OrderCreate.timezone_required(value)
-
-
-class ItemCreate(InputModel):
-    produto_id: UUID
-    quantidade: int = Field(gt=0)
-    observacoes: str | None = None
-
-
-class ItemPatch(InputModel):
-    quantidade: int | None = Field(default=None, gt=0)
-    observacoes: str | None = None
 
 
 class PaymentCreate(InputModel):

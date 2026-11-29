@@ -33,16 +33,21 @@ async def _auth_response(
     method: str,
     url: str,
     headers: dict[str, str],
+    params: dict[str, str] | None = None,
     body: dict | None = None,
 ) -> tuple[int, dict | None]:
     if "env" in request.scope:
         from workers import fetch
 
+        full_url = url
+        if params:
+            qs = "&".join(f"{k}={v}" for k, v in params.items())
+            full_url = f"{url}?{qs}"
         options = {"method": method, "headers": headers}
         if body is not None:
             options["body"] = json.dumps(body)
         try:
-            response = await fetch(url, **options)
+            response = await fetch(full_url, **options)
         except Exception:
             raise HTTPException(
                 status_code=503, detail="Serviço de autenticação indisponível"
@@ -55,8 +60,17 @@ async def _auth_response(
         return status, data
 
     try:
-        async with httpx.AsyncClient(timeout=5, verify=TLS_CONTEXT) as client:
-            response = await client.request(method, url, headers=headers, json=body)
+        if method == "GET":
+            response = httpx.get(url, headers=headers, timeout=5, verify=TLS_CONTEXT)
+        else:
+            response = httpx.post(
+                url,
+                params=params,
+                headers=headers,
+                json=body,
+                timeout=5,
+                verify=TLS_CONTEXT,
+            )
     except httpx.RequestError:
         raise HTTPException(
             status_code=503, detail="Serviço de autenticação indisponível"
@@ -102,9 +116,10 @@ async def _token_request(
     status, data = await _auth_response(
         request,
         "POST",
-        f"{url}/auth/v1/token?grant_type={grant_type}",
+        f"{url}/auth/v1/token",
         {"apikey": key, "Content-Type": "application/json"},
-        body,
+        params={"grant_type": grant_type},
+        body=body,
     )
     if status in (400, 401, 403, 422):
         raise HTTPException(status_code=401, detail="Credenciais ou sessão inválidas")

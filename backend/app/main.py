@@ -26,7 +26,7 @@ def health(request: Request):
             finally:
                 cur.close()
     except Exception:
-        raise HTTPException(status_code=503, detail="Banco de dados indispon�vel") from None
+        raise HTTPException(status_code=503, detail="Banco de dados indisponível") from None
     return {"api": "ok", "database": "ok"}
 
 

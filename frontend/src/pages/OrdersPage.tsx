@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ClipboardList, Plus, RefreshCw } from "lucide-react";
+import { ClipboardList, Edit3, Plus, RefreshCw, User } from "lucide-react";
 import { EmptyState, ErrorBanner } from "../components/States";
 import {
   DeliveryBadge,
@@ -22,6 +22,10 @@ const STATUS_TABS: Array<{ value: "" | OrderStatus; label: string }> = [
   { value: "concluido", label: "Concluídos" },
   { value: "cancelado", label: "Cancelados" },
 ];
+
+function isEditableOrder(status: OrderStatus): boolean {
+  return status !== "concluido" && status !== "cancelado";
+}
 
 export function OrdersPage() {
   const navigate = useNavigate();
@@ -65,7 +69,7 @@ export function OrdersPage() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Pedidos</h1>
           <p className="text-sm text-stone-600">
-            Consulte rascunhos, pedidos confirmados e histórico do dia.
+            Consulte e edite pedidos mesmo depois de confirmados.
           </p>
         </div>
 
@@ -143,11 +147,13 @@ export function OrdersPage() {
           <div className="space-y-3 lg:hidden">
             {orders.map((order) => {
               const remainingCents = subtractCents(order.valor_total, order.valor_pago);
+              const items = order.itens ?? [];
+              const editable = isEditableOrder(order.status);
+
               return (
-                <Link
+                <div
                   key={order.id}
-                  to={`/pedidos/${order.id}`}
-                  className="block rounded-2xl border border-stone-200 bg-white p-4 shadow-xs transition hover:border-orange-300"
+                  className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -162,6 +168,25 @@ export function OrdersPage() {
                     </span>
                   </div>
 
+                  <p className="mt-1.5 flex items-center gap-1.5 text-sm font-bold text-stone-800">
+                    <User className="h-3.5 w-3.5 text-[#9A3412]" />
+                    {order.cliente_nome || "Sem cliente informado"}
+                  </p>
+
+                  {items.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                      {items.map((it) => (
+                        <span
+                          key={it.id}
+                          className="rounded-lg bg-stone-100 px-2 py-0.5 font-semibold text-stone-800"
+                        >
+                          {it.quantidade}x {it.produto_nome}
+                          {it.observacoes ? ` (${it.observacoes})` : ""}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
                     <span>
                       {getOriginLabel(order.origem)} · Criado em {formatDateTimeBR(order.criado_em)}
@@ -173,21 +198,40 @@ export function OrdersPage() {
                     ) : null}
                   </div>
 
-                  {order.status !== "rascunho" && order.status !== "cancelado" ? (
-                    <div className="mt-2 flex items-center justify-between border-t border-stone-100 pt-2 text-xs">
-                      <span className="text-stone-500">
-                        Pago: <strong className="tabular-nums text-stone-800">{formatBRL(order.valor_pago)}</strong>
-                      </span>
+                  <div className="mt-3 flex items-center justify-between border-t border-stone-100 pt-2.5 text-xs">
+                    {order.status !== "rascunho" && order.status !== "cancelado" ? (
                       <span
                         className={`tabular-nums font-bold ${
                           remainingCents <= 0 ? "text-emerald-700" : "text-amber-800"
                         }`}
                       >
-                        {remainingCents <= 0 ? "Quitado" : `Falta ${formatBRL(remainingCents)}`}
+                        {remainingCents <= 0
+                          ? `Pago (${formatBRL(order.valor_pago)})`
+                          : `Pago ${formatBRL(order.valor_pago)} · Falta ${formatBRL(remainingCents)}`}
                       </span>
+                    ) : (
+                      <span />
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      {editable ? (
+                        <Link
+                          to={`/pedidos/${order.id}?editar=1`}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#9A3412]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Editar
+                        </Link>
+                      ) : null}
+                      <Link
+                        to={`/pedidos/${order.id}`}
+                        className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800"
+                      >
+                        Abrir
+                      </Link>
                     </div>
-                  ) : null}
-                </Link>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -197,8 +241,9 @@ export function OrdersPage() {
             <table className="w-full border-collapse text-left text-sm">
               <thead className="border-b border-stone-200 bg-stone-50 text-xs font-bold uppercase tracking-wider text-stone-600">
                 <tr>
-                  <th className="px-4 py-3">Pedido</th>
+                  <th className="px-4 py-3">Pedido / Cliente</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Itens solicitados</th>
                   <th className="px-4 py-3">Entrega / Origem</th>
                   <th className="px-4 py-3">Agendamento</th>
                   <th className="px-4 py-3 text-right">Total</th>
@@ -207,45 +252,93 @@ export function OrdersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {orders.map((order) => (
-                  <tr key={order.id} className="hover:bg-orange-50/30">
-                    <td className="px-4 py-3.5">
-                      <p className="tabular-nums font-extrabold text-stone-900">#{order.numero}</p>
-                      <p className="text-xs text-stone-500">{formatDateTimeBR(order.criado_em)}</p>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <OrderStatusBadge status={order.status} />
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <DeliveryBadge type={order.tipo_entrega} />
-                        <span className="text-xs text-stone-600">{getOriginLabel(order.origem)}</span>
-                      </div>
-                      {order.endereco_entrega ? (
-                        <p className="mt-1 max-w-xs truncate text-xs text-stone-500">
-                          {order.endereco_entrega}
+                {orders.map((order) => {
+                  const items = order.itens ?? [];
+                  const editable = isEditableOrder(order.status);
+
+                  return (
+                    <tr key={order.id} className="hover:bg-orange-50/30">
+                      <td className="px-4 py-3.5">
+                        <p className="tabular-nums font-extrabold text-stone-900">
+                          #{order.numero}
                         </p>
-                      ) : null}
-                    </td>
-                    <td className="tabular-nums px-4 py-3.5 text-stone-700">
-                      {order.horario_agendado ? formatTimeBR(order.horario_agendado) : "Imediato"}
-                    </td>
-                    <td className="tabular-nums px-4 py-3.5 text-right font-bold text-stone-900">
-                      {formatBRL(order.valor_total)}
-                    </td>
-                    <td className="tabular-nums px-4 py-3.5 text-right text-stone-700">
-                      {formatBRL(order.valor_pago)}
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <Link
-                        to={`/pedidos/${order.id}`}
-                        className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 hover:border-[#9A3412] hover:text-[#9A3412]"
-                      >
-                        Abrir
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                        <p className="text-xs font-semibold text-stone-700">
+                          {order.cliente_nome || "Sem cliente"}
+                        </p>
+                        <p className="text-[11px] text-stone-500">
+                          {formatDateTimeBR(order.criado_em)}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <OrderStatusBadge status={order.status} />
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {items.length === 0 ? (
+                          <span className="text-xs text-stone-400">Sem itens</span>
+                        ) : (
+                          <ul className="space-y-1 text-xs">
+                            {items.map((it) => (
+                              <li key={it.id} className="text-stone-800">
+                                <strong>{it.quantidade}x</strong> {it.produto_nome}
+                                {it.observacoes ? (
+                                  <span className="ml-1 rounded bg-orange-100 px-1.5 py-0.5 font-bold text-[#9A3412]">
+                                    {it.observacoes}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DeliveryBadge type={order.tipo_entrega} />
+                          <span className="text-xs text-stone-600">
+                            {getOriginLabel(order.origem)}
+                          </span>
+                        </div>
+                        {order.tipo_entrega === "delivery" ? (
+                          <p className="mt-1 text-xs text-stone-500">
+                            Taxa: <strong className="tabular-nums">{formatBRL(order.taxa_entrega)}</strong>
+                          </p>
+                        ) : null}
+                        {order.endereco_entrega ? (
+                          <p className="mt-0.5 max-w-xs truncate text-xs text-stone-500">
+                            {order.endereco_entrega}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="tabular-nums px-4 py-3.5 text-stone-700">
+                        {order.horario_agendado ? formatTimeBR(order.horario_agendado) : "Imediato"}
+                      </td>
+                      <td className="tabular-nums px-4 py-3.5 text-right font-bold text-stone-900">
+                        {formatBRL(order.valor_total)}
+                      </td>
+                      <td className="tabular-nums px-4 py-3.5 text-right text-stone-700">
+                        {formatBRL(order.valor_pago)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {editable ? (
+                            <Link
+                              to={`/pedidos/${order.id}?editar=1`}
+                              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#9A3412] hover:bg-orange-100"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Editar
+                            </Link>
+                          ) : null}
+                          <Link
+                            to={`/pedidos/${order.id}`}
+                            className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 hover:border-[#9A3412] hover:text-[#9A3412]"
+                          >
+                            Abrir
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

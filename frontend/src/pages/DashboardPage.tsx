@@ -8,11 +8,13 @@ import {
   Plus,
   RefreshCw,
   Snowflake,
+  User,
 } from "lucide-react";
 import { EmptyState, ErrorBanner } from "../components/States";
 import { DeliveryBadge, OrderStatusBadge } from "../components/StatusBadge";
 import { api, ApiError } from "../lib/api";
 import { formatTimeBR } from "../lib/datetime";
+import { formatBRL } from "../lib/money";
 import type { DashboardResponse, OrderStatus, QueueEntry } from "../types/api";
 
 const OPEN_STATUSES: Array<{ status: OrderStatus; label: string; accent: string }> = [
@@ -129,7 +131,7 @@ export function DashboardPage() {
             Controle de Frangos
           </h2>
           <p className="text-xs text-stone-500">
-            Reservados permanecem fisicamente na frangueira; baixa ocorre ao iniciar preparação.
+            Reservados no ato do pedido e mantidos até a saída/entrega (inclusive quando prontos).
           </p>
         </div>
 
@@ -153,7 +155,7 @@ export function DashboardPage() {
             <p className="tabular-nums mt-2 text-3xl font-extrabold text-stone-900">
               {loading ? "—" : frangos.frangueira}
             </p>
-            <p className="mt-1 text-xs text-stone-500">Físico total na frangueira</p>
+            <p className="mt-1 text-xs text-stone-500">Físico total na loja</p>
           </div>
 
           <div className="rounded-2xl border border-amber-200 bg-white p-4 shadow-xs">
@@ -163,7 +165,7 @@ export function DashboardPage() {
             <p className="tabular-nums mt-2 text-3xl font-extrabold text-stone-900">
               {loading ? "—" : frangos.reservados}
             </p>
-            <p className="mt-1 text-xs text-stone-500">Compromissos de hoje</p>
+            <p className="mt-1 text-xs text-stone-500">Confirmados / prontos na loja</p>
           </div>
 
           <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/60 p-4 shadow-xs">
@@ -234,48 +236,80 @@ export function DashboardPage() {
           />
         ) : (
           <div className="space-y-2.5">
-            {queue.slice(0, 5).map((entry) => (
-              <Link
-                key={entry.id}
-                to={`/pedidos/${entry.id}`}
-                className="flex flex-col justify-between gap-2 rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-orange-300 hover:shadow-xs sm:flex-row sm:items-center"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="tabular-nums text-base font-extrabold text-stone-900">
-                      #{entry.numero}
-                    </span>
-                    <OrderStatusBadge status={entry.status} />
-                    <DeliveryBadge type={entry.tipo_entrega} />
-                  </div>
-                  {entry.endereco_entrega ? (
-                    <p className="text-sm text-stone-600">{entry.endereco_entrega}</p>
-                  ) : null}
-                  {entry.observacoes ? (
-                    <p className="text-xs font-medium text-stone-500">Obs: {entry.observacoes}</p>
-                  ) : null}
-                </div>
+            {queue.slice(0, 5).map((entry) => {
+              const items = entry.itens ?? [];
+              return (
+                <Link
+                  key={entry.id}
+                  to={`/pedidos/${entry.id}`}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-orange-300 hover:shadow-xs sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums text-base font-extrabold text-stone-900">
+                        #{entry.numero}
+                      </span>
+                      <OrderStatusBadge status={entry.status} />
+                      <DeliveryBadge type={entry.tipo_entrega} />
+                      {entry.cliente_nome ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-stone-800">
+                          <User className="h-3.5 w-3.5 text-[#9A3412]" />
+                          {entry.cliente_nome}
+                        </span>
+                      ) : null}
+                    </div>
 
-                <div className="flex items-center gap-4 text-right text-xs text-stone-600">
-                  <div>
-                    <p className="font-semibold text-stone-500">Preparo previsto</p>
-                    <p className="tabular-nums text-sm font-bold text-stone-900">
-                      {entry.horario_previsto_preparacao
-                        ? formatTimeBR(entry.horario_previsto_preparacao)
-                        : "Imediato"}
-                    </p>
+                    {items.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 text-xs text-stone-800">
+                        {items.map((it) => (
+                          <span
+                            key={it.id}
+                            className="rounded-lg bg-stone-100 px-2 py-0.5 font-semibold"
+                          >
+                            {it.quantidade}x {it.produto_nome}
+                            {it.observacoes ? ` (${it.observacoes})` : ""}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {entry.endereco_entrega ? (
+                      <p className="text-sm text-stone-600">{entry.endereco_entrega}</p>
+                    ) : null}
+                    {entry.observacoes ? (
+                      <p className="text-xs font-medium text-stone-500">Obs: {entry.observacoes}</p>
+                    ) : null}
                   </div>
-                  {entry.horario_agendado ? (
+
+                  <div className="flex items-center gap-4 text-right text-xs text-stone-600">
+                    {entry.valor_total !== undefined ? (
+                      <div>
+                        <p className="font-semibold text-stone-500">Total</p>
+                        <p className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                          {formatBRL(entry.valor_total)}
+                        </p>
+                      </div>
+                    ) : null}
                     <div>
-                      <p className="font-semibold text-stone-500">Agendado</p>
+                      <p className="font-semibold text-stone-500">Preparo previsto</p>
                       <p className="tabular-nums text-sm font-bold text-stone-900">
-                        {formatTimeBR(entry.horario_agendado)}
+                        {entry.horario_previsto_preparacao
+                          ? formatTimeBR(entry.horario_previsto_preparacao)
+                          : "Imediato"}
                       </p>
                     </div>
-                  ) : null}
-                </div>
-              </Link>
-            ))}
+                    {entry.horario_agendado ? (
+                      <div>
+                        <p className="font-semibold text-stone-500">Agendado</p>
+                        <p className="tabular-nums text-sm font-bold text-stone-900">
+                          {formatTimeBR(entry.horario_agendado)}
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>

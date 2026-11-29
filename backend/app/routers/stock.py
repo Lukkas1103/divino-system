@@ -17,10 +17,30 @@ def list_stock(
 ):
     rows = fetch_all(
         conn,
-        """SELECT * FROM public.disponibilidade_estoque
-        WHERE (%s::uuid IS NULL OR produto_id = %s)
-          AND (%s::text IS NULL OR local = %s)
-        ORDER BY nome, local""",
+        """WITH em_loja AS (
+            SELECT i.produto_id,
+                   CASE WHEN pr.tipo_estoque = 'frango' THEN 'frangueira' ELSE 'geral' END AS local,
+                   COALESCE(SUM(i.quantidade), 0)::integer AS qtd
+            FROM public.itens_pedido i
+            JOIN public.pedidos p ON p.id = i.pedido_id
+            JOIN public.produtos pr ON pr.id = i.produto_id
+            WHERE pr.tipo_estoque IN ('frango', 'geral')
+              AND p.status IN ('em_preparacao', 'pronto')
+            GROUP BY i.produto_id, pr.tipo_estoque
+        )
+        SELECT d.estoque_id,
+               d.produto_id,
+               d.nome,
+               d.tipo_estoque,
+               d.local,
+               (d.quantidade_fisica + COALESCE(el.qtd, 0))::integer AS quantidade_fisica,
+               (d.reservados + COALESCE(el.qtd, 0))::integer AS reservados,
+               d.sem_reserva
+        FROM public.disponibilidade_estoque d
+        LEFT JOIN em_loja el ON el.produto_id = d.produto_id AND el.local = d.local
+        WHERE (%s::uuid IS NULL OR d.produto_id = %s)
+          AND (%s::text IS NULL OR d.local = %s)
+        ORDER BY d.nome, d.local""",
         (produto_id, produto_id, local, local),
     )
     return as_json(rows)
@@ -62,6 +82,6 @@ def move_stock(payload: MovementCreate, conn: Connection = Depends(get_conn)):
             "SELECT * FROM public.movimentacoes_estoque WHERE id = %s",
             (result["id"],),
         ),
-        "Movimenta��o",
+        "Movimentação",
     )
     return as_json(row)

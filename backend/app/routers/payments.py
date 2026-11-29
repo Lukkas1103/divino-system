@@ -53,7 +53,6 @@ def patch_payment(payment_id: UUID, payload: PaymentPatch, conn: Connection = De
         fetch_one(conn, "SELECT pedido_id FROM public.pagamentos WHERE id = %s", (payment_id,)),
         "Pagamento",
     )
-    # All payment mutations lock the parent order first, so concurrent splits cannot exceed the total.
     fetch_one(
         conn,
         "SELECT id FROM public.pedidos WHERE id = %s FOR UPDATE",
@@ -73,7 +72,7 @@ def patch_payment(payment_id: UUID, payload: PaymentPatch, conn: Connection = De
         ("confirmado", "estornado"),
     }
     if (current["status"], payload.status) not in allowed:
-        raise HTTPException(status_code=409, detail="Transi��o de pagamento inv�lida")
+        raise HTTPException(status_code=409, detail="Transição de pagamento inválida")
     values = {"status": payload.status}
     if payload.status == "confirmado":
         values["pago_em"] = fetch_one(conn, "SELECT now() AS now")["now"]

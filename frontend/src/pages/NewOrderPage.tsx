@@ -5,6 +5,11 @@ import { Modal } from "../components/Modal";
 import { ErrorBanner } from "../components/States";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
+import {
+  buildChickenObservation,
+  isChickenProduct,
+  type ChickenCut,
+} from "../lib/chickenCut";
 import { buildTodaySaoPauloISO } from "../lib/datetime";
 import {
   formatBRL,
@@ -23,6 +28,7 @@ import type {
 interface DraftCartItem {
   product: Product;
   quantidade: number;
+  cut: ChickenCut;
   observacoes: string;
 }
 
@@ -47,7 +53,10 @@ export function NewOrderPage() {
   const [productSearch, setProductSearch] = useState("");
 
   const [cart, setCart] = useState<Record<string, DraftCartItem>>({});
-  const [submitting, setSubmitting] = useState<"draft" | "confirm" | null>(null);
+  const [preferredCutByProduct, setPreferredCutByProduct] = useState<
+    Record<string, ChickenCut>
+  >({});
+  const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
@@ -147,12 +156,39 @@ export function NewOrderPage() {
         delete clone[product.id];
         return clone;
       }
+      const defaultCut = preferredCutByProduct[product.id] ?? "Inteiro";
       return {
         ...prev,
         [product.id]: {
           product,
           quantidade: nextQty,
+          cut: existing?.cut ?? defaultCut,
           observacoes: existing?.observacoes ?? "",
+        },
+      };
+    });
+  }
+
+  function selectCut(product: Product, cut: ChickenCut) {
+    setPreferredCutByProduct((prev) => ({ ...prev, [product.id]: cut }));
+    setCart((prev) => {
+      const existing = prev[product.id];
+      if (!existing) {
+        return {
+          ...prev,
+          [product.id]: {
+            product,
+            quantidade: 1,
+            cut,
+            observacoes: "",
+          },
+        };
+      }
+      return {
+        ...prev,
+        [product.id]: {
+          ...existing,
+          cut,
         },
       };
     });
@@ -198,11 +234,21 @@ export function NewOrderPage() {
     }
   }
 
-  async function submitOrder(confirmImmediately: boolean) {
+  async function submitOrder() {
     setSubmitError(null);
+
+    if (cartItems.length === 0) {
+      setSubmitError("Adicione pelo menos um item para registrar o pedido.");
+      return;
+    }
 
     if (deliveryFeeDecimal === null) {
       setSubmitError("Informe uma taxa de entrega válida (ex.: 5,00).");
+      return;
+    }
+
+    if (tipoEntrega === "delivery" && !enderecoEntrega.trim()) {
+      setSubmitError("Informe o endereço de entrega para delivery.");
       return;
     }
 
@@ -215,20 +261,7 @@ export function NewOrderPage() {
       }
     }
 
-    if (confirmImmediately) {
-      if (cartItems.length === 0) {
-        setSubmitError("Adicione pelo menos um item para confirmar o pedido.");
-        return;
-      }
-      if (tipoEntrega === "delivery" && !enderecoEntrega.trim()) {
-        setSubmitError("Informe o endereço de entrega para confirmar delivery.");
-        return;
-      }
-    }
-
-    setSubmitting(confirmImmediately ? "confirm" : "draft");
-    let createdOrderId: string | null = null;
-
+    setSubmitting(true);
     try {
       const created = await api.orders.create({
         cliente_id: clienteId || null,
@@ -239,51 +272,28 @@ export function NewOrderPage() {
         horario_agendado: scheduledIso,
         taxa_entrega: deliveryFeeDecimal,
         observacoes: observacoes.trim() || null,
-      });
-      createdOrderId = created.id;
-
-      for (const item of cartItems) {
-        await api.orders.addItem(created.id, {
+        itens: cartItems.map((item) => ({
           produto_id: item.product.id,
           quantidade: item.quantidade,
-          observacoes: item.observacoes.trim() || null,
-        });
-      }
-
-      if (confirmImmediately) {
-        try {
-          await api.orders.confirm(created.id);
-          showToast(`Pedido #${created.numero} confirmado.`, "success");
-          navigate(`/pedidos/${created.id}`);
-        } catch (confirmErr) {
-          const message =
-            confirmErr instanceof ApiError
-              ? confirmErr.message
-              : "Não foi possível confirmar o pedido.";
-          showToast(
-            `Rascunho #${created.numero} salvo, mas a confirmação falhou: ${message}`,
-            "warning"
-          );
-          navigate(`/pedidos/${created.id}`);
-        }
-        return;
-      }
-
-      showToast(`Rascunho #${created.numero} salvo.`, "success");
+          observacoes: buildChickenObservation(
+            isChickenProduct(item.product),
+            item.cut,
+            item.observacoes
+          ),
+        })),
+        confirmar: true,
+      });
+      showToast(
+        `Pedido #${created.numero} confirmado e estoque reservado!`,
+        "success"
+      );
       navigate(`/pedidos/${created.id}`);
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Não foi possível criar o pedido.";
       setSubmitError(message);
-      if (createdOrderId) {
-        showToast(
-          `Rascunho criado parcialmente (#${createdOrderId.slice(0, 8)}). Abrindo para ajuste.`,
-          "warning"
-        );
-        navigate(`/pedidos/${createdOrderId}`);
-      }
     } finally {
-      setSubmitting(null);
+      setSubmitting(false);
     }
   }
 
@@ -301,7 +311,7 @@ export function NewOrderPage() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Novo Pedido</h1>
           <p className="text-sm text-stone-600">
-            Agendamento apenas para hoje; preços são gravados do catálogo.
+            O frango é reservado imediatamente ao finalizar o pedido; você poderá editar depois se precisar.
           </p>
         </div>
       </div>
@@ -502,7 +512,7 @@ export function NewOrderPage() {
                   type="text"
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
-                  placeholder="Ex.: cortar em 4 partes, troco..."
+                  placeholder="Ex.: troco para R$ 100, campainha..."
                   className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
                 />
               </div>
@@ -541,6 +551,9 @@ export function NewOrderPage() {
                   const stock = stockByProduct.get(product.id);
                   const currentItem = cart[product.id];
                   const qty = currentItem?.quantidade ?? 0;
+                  const chicken = isChickenProduct(product);
+                  const activeCut =
+                    currentItem?.cut ?? preferredCutByProduct[product.id] ?? "Inteiro";
 
                   return (
                     <div
@@ -595,13 +608,47 @@ export function NewOrderPage() {
                         </div>
                       </div>
 
+                      {/* Seletor retangular Inteiro / Cortado para Frango */}
+                      {chicken ? (
+                        <div className="mt-3 border-t border-stone-200/80 pt-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-stone-700">
+                              Como preparar o frango:
+                            </span>
+                            <div className="grid min-w-52 grid-cols-2 gap-2">
+                              {(["Inteiro", "Cortado"] as const).map((cutOption) => {
+                                const selected = activeCut === cutOption;
+                                return (
+                                  <button
+                                    key={cutOption}
+                                    type="button"
+                                    onClick={() => selectCut(product, cutOption)}
+                                    className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
+                                      selected
+                                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                                    }`}
+                                  >
+                                    {cutOption}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
+
                       {qty > 0 ? (
                         <input
                           type="text"
                           value={currentItem.observacoes}
                           onChange={(e) => updateItemObs(product.id, e.target.value)}
-                          placeholder="Observação do item (opcional)..."
-                          className="mt-2.5 min-h-9 w-full rounded-lg border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
+                          placeholder={
+                            chicken
+                              ? "Observação adicional do item (ex.: bem passado, sem farofa)..."
+                              : "Observação do item (opcional)..."
+                          }
+                          className="mt-2.5 min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
                         />
                       ) : null}
                     </div>
@@ -619,25 +666,35 @@ export function NewOrderPage() {
 
             {cartItems.length === 0 ? (
               <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-500">
-                Selecione ao menos 1 item para confirmar o pedido.
+                Selecione ao menos 1 item para finalizar o pedido.
               </p>
             ) : (
               <ul className="divide-y divide-stone-100 text-sm">
-                {cartItems.map((item) => (
-                  <li key={item.product.id} className="flex items-start justify-between gap-2 py-2">
-                    <div>
-                      <p className="font-semibold text-stone-900">
-                        {item.quantidade}x {item.product.nome}
-                      </p>
-                      {item.observacoes ? (
-                        <p className="text-xs text-stone-500">{item.observacoes}</p>
-                      ) : null}
-                    </div>
-                    <span className="tabular-nums font-bold text-stone-800">
-                      {formatBRL(multiplyDecimalString(item.product.preco, item.quantidade))}
-                    </span>
-                  </li>
-                ))}
+                {cartItems.map((item) => {
+                  const fullObs = buildChickenObservation(
+                    isChickenProduct(item.product),
+                    item.cut,
+                    item.observacoes
+                  );
+                  return (
+                    <li
+                      key={item.product.id}
+                      className="flex items-start justify-between gap-2 py-2"
+                    >
+                      <div>
+                        <p className="font-semibold text-stone-900">
+                          {item.quantidade}x {item.product.nome}
+                        </p>
+                        {fullObs ? (
+                          <p className="text-xs font-medium text-[#9A3412]">{fullObs}</p>
+                        ) : null}
+                      </div>
+                      <span className="tabular-nums font-bold text-stone-800">
+                        {formatBRL(multiplyDecimalString(item.product.preco, item.quantidade))}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
 
@@ -653,28 +710,23 @@ export function NewOrderPage() {
                 </span>
               </div>
               <div className="flex justify-between pt-1 text-base font-extrabold text-stone-900">
-                <span>Total estimado</span>
+                <span>Total do pedido</span>
                 <span className="tabular-nums text-[#9A3412]">{formatBRL(estimatedTotal)}</span>
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-2 pt-2">
               <button
                 type="button"
-                disabled={submitting !== null}
-                onClick={() => void submitOrder(true)}
+                disabled={submitting}
+                onClick={() => void submitOrder()}
                 className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#7C2D12] disabled:opacity-60"
               >
-                {submitting === "confirm" ? "Confirmando..." : "Criar e Confirmar Pedido"}
+                {submitting ? "Reservando pedido..." : "Confirmar e Reservar Pedido"}
               </button>
-              <button
-                type="button"
-                disabled={submitting !== null}
-                onClick={() => void submitOrder(false)}
-                className="flex min-h-11 w-full items-center justify-center rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-800 hover:bg-stone-50 disabled:opacity-60"
-              >
-                {submitting === "draft" ? "Salvando..." : "Salvar como Rascunho"}
-              </button>
+              <p className="text-center text-xs text-stone-500">
+                Reserva o estoque na hora. Você pode editar itens ou dados depois.
+              </p>
             </div>
           </div>
         </aside>
