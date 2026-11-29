@@ -1,8 +1,9 @@
+import json
 import ssl
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, HTTPException, Response
+from fastapi import Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import Settings, get_settings
@@ -27,33 +28,66 @@ def auth_settings(settings: Settings) -> tuple[str, str, UUID]:
     )
 
 
-def require_shop(
+async def _auth_response(
+    request: Request,
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: dict | None = None,
+) -> tuple[int, dict | None]:
+    if "env" in request.scope:
+        from workers import fetch
+
+        options = {"method": method, "headers": headers}
+        if body is not None:
+            options["body"] = json.dumps(body)
+        try:
+            response = await fetch(url, **options)
+        except Exception:
+            raise HTTPException(
+                status_code=503, detail="Serviço de autenticação indisponível"
+            ) from None
+        status = response.status
+        try:
+            data = json.loads(await response.text()) if status == 200 else None
+        except (ValueError, TypeError):
+            data = None
+        return status, data
+
+    try:
+        async with httpx.AsyncClient(timeout=5, verify=TLS_CONTEXT) as client:
+            response = await client.request(method, url, headers=headers, json=body)
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=503, detail="Serviço de autenticação indisponível"
+        ) from None
+    try:
+        data = response.json() if response.status_code == 200 else None
+    except ValueError:
+        data = None
+    return response.status_code, data
+
+
+async def require_shop(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     settings: Settings = Depends(get_settings),
 ) -> UUID:
     if credentials is None:
         raise HTTPException(status_code=401, detail="Token de acesso obrigatório")
     url, key, shop_user_id = auth_settings(settings)
-    try:
-        response = httpx.get(
-            f"{url}/auth/v1/user",
-            headers={
-                "apikey": key,
-                "Authorization": f"Bearer {credentials.credentials}",
-            },
-            timeout=5,
-            verify=TLS_CONTEXT,
-        )
-    except httpx.RequestError:
-        raise HTTPException(
-            status_code=503, detail="Serviço de autenticação indisponível"
-        ) from None
-    if response.status_code in (401, 403):
+    status, data = await _auth_response(
+        request,
+        "GET",
+        f"{url}/auth/v1/user",
+        {"apikey": key, "Authorization": f"Bearer {credentials.credentials}"},
+    )
+    if status in (401, 403):
         raise HTTPException(status_code=401, detail="Sessão inválida ou expirada")
-    if response.status_code != 200:
+    if status != 200:
         raise HTTPException(status_code=503, detail="Falha ao validar sessão")
     try:
-        user_id = UUID(response.json()["id"])
+        user_id = UUID(data["id"])
     except (ValueError, KeyError, TypeError):
         raise HTTPException(status_code=503, detail="Resposta inválida da autenticação") from None
     if user_id != shop_user_id:
@@ -61,27 +95,22 @@ def require_shop(
     return user_id
 
 
-def _token_request(grant_type: str, body: dict, settings: Settings) -> dict:
+async def _token_request(
+    request: Request, grant_type: str, body: dict, settings: Settings
+) -> dict:
     url, key, shop_user_id = auth_settings(settings)
-    try:
-        response = httpx.post(
-            f"{url}/auth/v1/token",
-            params={"grant_type": grant_type},
-            headers={"apikey": key, "Content-Type": "application/json"},
-            json=body,
-            timeout=5,
-            verify=TLS_CONTEXT,
-        )
-    except httpx.RequestError:
-        raise HTTPException(
-            status_code=503, detail="Serviço de autenticação indisponível"
-        ) from None
-    if response.status_code in (400, 401, 403, 422):
+    status, data = await _auth_response(
+        request,
+        "POST",
+        f"{url}/auth/v1/token?grant_type={grant_type}",
+        {"apikey": key, "Content-Type": "application/json"},
+        body,
+    )
+    if status in (400, 401, 403, 422):
         raise HTTPException(status_code=401, detail="Credenciais ou sessão inválidas")
-    if response.status_code != 200:
+    if status != 200:
         raise HTTPException(status_code=503, detail="Falha na autenticação")
     try:
-        data = response.json()
         user_id = UUID(data["user"]["id"])
         tokens = {
             key: data[key] for key in ("access_token", "refresh_token", "expires_in", "token_type")
@@ -93,11 +122,21 @@ def _token_request(grant_type: str, body: dict, settings: Settings) -> dict:
     return tokens
 
 
-def login(payload: LoginIn, response: Response, settings: Settings = Depends(get_settings)):
+async def login(
+    request: Request,
+    payload: LoginIn,
+    response: Response,
+    settings: Settings = Depends(get_settings),
+):
     response.headers["Cache-Control"] = "no-store"
-    return _token_request("password", payload.model_dump(), settings)
+    return await _token_request(request, "password", payload.model_dump(), settings)
 
 
-def refresh(payload: RefreshIn, response: Response, settings: Settings = Depends(get_settings)):
+async def refresh(
+    request: Request,
+    payload: RefreshIn,
+    response: Response,
+    settings: Settings = Depends(get_settings),
+):
     response.headers["Cache-Control"] = "no-store"
-    return _token_request("refresh_token", payload.model_dump(), settings)
+    return await _token_request(request, "refresh_token", payload.model_dump(), settings)
