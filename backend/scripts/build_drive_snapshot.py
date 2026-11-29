@@ -18,7 +18,7 @@ ROOT_FILES = (
     "index.html",
     "ruff.toml",
     "backend/pytest.ini",
-    "backend/requirements.txt",
+    "backend/requirements-local.txt",
     "backend/pyproject.toml",
     "backend/worker.py",
     "backend/wrangler.jsonc",

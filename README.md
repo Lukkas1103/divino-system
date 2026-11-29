@@ -23,12 +23,12 @@ Sistema operacional para loja de frangos assados composto por API em Python/Fast
 ## Preparação do Backend (FastAPI)
 
 1. Instale Python 3.14 e crie um ambiente virtual na raiz: `py -3.14 -m venv .venv`.
-2. Instale as versões fixadas: `.venv\Scripts\python.exe -m pip install -r backend\requirements.txt`.
+2. Instale as versões fixadas: `.venv\Scripts\python.exe -m pip install -r backend\requirements-local.txt`.
 3. O `.env` local, ignorado pelo Git, contém a URL do projeto, a chave publicável e `SHOP_AUTH_USER_ID`. Ainda falta `DATABASE_URL`: obtenha a string de conexão do projeto **frangueira** no painel Supabase, usando TLS (`sslmode=require`). Em outra instalação, copie `.env.example` para `.env` e configure esses valores.
 4. A conta única da loja já foi criada e confirmada no Supabase Auth. Guarde a senha fora do repositório; não a inclua no `.env`.
 5. Inicie a API na raiz: `.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload`. A documentação interativa fica em `http://127.0.0.1:8000/docs` e o estado em `/health`.
 
-Em Linux/macOS, use `python3 -m venv .venv`, `.venv/bin/python -m pip install -r backend/requirements.txt` e `.venv/bin/python -m uvicorn app.main:app --app-dir backend`.
+Em Linux/macOS, use `python3 -m venv .venv`, `.venv/bin/python -m pip install -r backend/requirements-local.txt` e `.venv/bin/python -m uvicorn app.main:app --app-dir backend`.
 
 O backend precisa de acesso direto ao PostgreSQL. O usuário de banco e sua senha são segredos exclusivos do servidor. A interface web recebe apenas o token do Supabase Auth via `/auth/login`; nunca recebe a connection string. Configure `CORS_ORIGINS` com as origens exatas da interface quando servir o frontend fora do proxy Vite.
 
