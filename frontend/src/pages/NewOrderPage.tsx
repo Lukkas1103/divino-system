@@ -13,6 +13,7 @@ import {
   type ChickenCut,
 } from "../lib/chickenCut";
 import { buildTodaySaoPauloISO } from "../lib/datetime";
+import { chickenUnitPrice, hasChickenSides } from "../lib/chickenSides";
 import {
   formatBRL,
   multiplyDecimalString,
@@ -32,6 +33,7 @@ interface DraftCartItem {
   quantidade: number;
   cut: ChickenCut | null;
   observacoes: string;
+  com_acompanhamentos: boolean;
 }
 
 export function NewOrderPage() {
@@ -141,7 +143,7 @@ export function NewOrderPage() {
 
   const itemsSubtotal = useMemo(() => {
     return sumDecimalStrings(
-      cartItems.map((item) => multiplyDecimalString(item.product.preco, item.quantidade))
+      cartItems.map((item) => multiplyDecimalString(chickenUnitPrice(item.product.preco, item.product.id, item.com_acompanhamentos), item.quantidade))
     );
   }, [cartItems]);
 
@@ -167,6 +169,7 @@ export function NewOrderPage() {
           quantidade: nextQty,
           cut: existing ? existing.cut : initialCut,
           observacoes: existing?.observacoes ?? "",
+          com_acompanhamentos: existing?.com_acompanhamentos ?? true,
         },
       };
     });
@@ -184,6 +187,7 @@ export function NewOrderPage() {
             quantidade: 1,
             cut,
             observacoes: "",
+            com_acompanhamentos: true,
           },
         };
       }
@@ -207,6 +211,14 @@ export function NewOrderPage() {
         ...prev,
         [productId]: { ...existing, observacoes: obs },
       };
+    });
+  }
+
+  function toggleSides(productId: string) {
+    setCart((prev) => {
+      const existing = prev[productId];
+      if (!existing) return prev;
+      return { ...prev, [productId]: { ...existing, com_acompanhamentos: !existing.com_acompanhamentos } };
     });
   }
 
@@ -293,6 +305,7 @@ export function NewOrderPage() {
             item.cut,
             item.observacoes
           ),
+          ...(hasChickenSides(item.product.id) ? { com_acompanhamentos: item.com_acompanhamentos } : {}),
         })),
         confirmar: true,
       });
@@ -587,7 +600,7 @@ export function NewOrderPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-bold text-stone-900">{product.nome}</p>
                             <span className="tabular-nums text-sm font-extrabold text-[#9A3412]">
-                              {formatBRL(product.preco)}
+                              {formatBRL(chickenUnitPrice(product.preco, product.id, currentItem?.com_acompanhamentos ?? true))}
                             </span>
                           </div>
                           {product.descricao ? (
@@ -667,6 +680,13 @@ export function NewOrderPage() {
                         </div>
                       ) : null}
 
+                      {hasChickenSides(product.id) && qty > 0 ? (
+                        <label className="mt-3 flex cursor-pointer items-center gap-2 border-t border-stone-200/80 pt-3 text-sm font-semibold text-stone-800">
+                          <input type="checkbox" checked={currentItem.com_acompanhamentos} onChange={() => toggleSides(product.id)} className="h-5 w-5 accent-[#9A3412]" />
+                          Batata + farofa (+ {formatBRL("6.90")})
+                        </label>
+                      ) : null}
+
                       {qty > 0 ? (
                         <input
                           type="text"
@@ -724,7 +744,7 @@ export function NewOrderPage() {
                         ) : null}
                       </div>
                       <span className="tabular-nums font-bold text-stone-800">
-                        {formatBRL(multiplyDecimalString(item.product.preco, item.quantidade))}
+                        {formatBRL(multiplyDecimalString(chickenUnitPrice(item.product.preco, item.product.id, item.com_acompanhamentos), item.quantidade))}
                       </span>
                     </li>
                   );

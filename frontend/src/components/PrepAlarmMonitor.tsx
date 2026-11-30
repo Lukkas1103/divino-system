@@ -165,7 +165,7 @@ export function PrepAlarmMonitor() {
     try {
       await api.orders.prepare(entry.id);
       showToast(
-        `Preparação do pedido #${entry.numero} iniciada!`,
+        `Pedido #${entry.numero} preparado e marcado como pronto!`,
         "success"
       );
       setDueOrders((prev) => prev.filter((item) => item.id !== entry.id));
@@ -298,6 +298,9 @@ export function PrepAlarmMonitor() {
                         <li key={it.id}>
                           • {it.quantidade}x {it.produto_nome}
                           {it.observacoes ? ` (${it.observacoes})` : ""}
+                          {typeof it.com_acompanhamentos === "boolean"
+                            ? ` — ${it.com_acompanhamentos ? "com" : "sem"} batata e farofa`
+                            : ""}
                         </li>
                       ))}
                     </ul>

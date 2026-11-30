@@ -4,6 +4,10 @@ Sistema operacional para loja de frangos assados composto por API em Python/Fast
 
 ## Preparação do Backend (FastAPI)
 
+**Frango assado:** há um único produto ativo para novos pedidos. Batata + farofa vêm marcadas por padrão (R$ 44,90); ao desmarcar o conjunto, a API desconta R$ 6,90 (R$ 38,00). O corte Inteiro/Cortado continua obrigatório. A escolha fica no item do pedido e o preço unitário é calculado pelo servidor. Pedidos antigos do combo preservam seus preços e estoque. A alteração de banco está documentada em `backend/migrations/20261130_frango_acompanhamentos.sql` e já foi aplicada no Supabase.
+
+Ao iniciar a preparação, a API consome a reserva e marca o pedido como `pronto` na mesma transação. Publique o backend e reconstrua o frontend para disponibilizar as alterações na loja.
+
 1. Instale Python 3.14 e crie um ambiente virtual na raiz: `py -3.14 -m venv .venv`.
 2. Instale as versões fixadas: `.venv\Scripts\python.exe -m pip install -r backend\requirements.txt`.
 3. O `.env` local, ignorado pelo Git, contém a URL do projeto, a chave publicável e `SHOP_AUTH_USER_ID`. Ainda falta `DATABASE_URL`: obtenha a string de conexão do projeto **frangueira** no painel Supabase, usando TLS (`sslmode=require`). Em outra instalação, copie `.env.example` para `.env` e configure esses valores.

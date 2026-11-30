@@ -294,6 +294,7 @@ describe("Operational pages", () => {
             produto_nome: "Frango Assado + Farofa + Batata",
             quantidade: 1,
             preco_unitario: "44.90",
+            com_acompanhamentos: null,
             observacoes: "Cortado",
             reserva_status: "consumida",
             quantidade_reservada: 1,

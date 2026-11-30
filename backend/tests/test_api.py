@@ -22,6 +22,16 @@ def client():
     app.dependency_overrides.clear()
 
 
+def test_chicken_sides_price_is_calculated_on_server():
+    product = {"preco": Decimal("44.90")}
+    assert orders._item_price(product, orders.CHICKEN_PRODUCT_ID, None) == (
+        Decimal("44.90"), True
+    )
+    assert orders._item_price(product, orders.CHICKEN_PRODUCT_ID, False) == (
+        Decimal("38.00"), False
+    )
+
+
 def test_protected_route_requires_session():
     with TestClient(app) as client:
         assert client.get("/produtos").status_code == 401
@@ -152,6 +162,44 @@ def test_repeated_preparation_cannot_debit_stock_twice(client, monkeypatch):
     response = client.post(f"/pedidos/{uuid4()}/preparar")
     assert response.status_code == 409
     assert len(calls) == 1
+
+
+def test_prepare_order_marks_order_as_ready_immediately(client, monkeypatch):
+    order_id = uuid4()
+    queries = []
+
+    def fake_fetch_one(_conn, query, params=()):
+        queries.append(query)
+        if "horario_liberado" in query:
+            return {
+                "id": order_id,
+                "status": "confirmado",
+                "tipo_entrega": "retirada",
+                "horario_liberado": True,
+            }
+        if "SELECT public.iniciar_preparacao" in query:
+            return {"iniciar_preparacao": None}
+        if "UPDATE public.pedidos SET status = 'pronto'" in query:
+            return {"id": order_id}
+        if "LEFT JOIN public.clientes" in query:
+            return {
+                "id": order_id,
+                "numero": 5,
+                "status": "pronto",
+                "tipo_entrega": "retirada",
+                "origem": "presencial",
+                "taxa_entrega": Decimal("0.00"),
+                "valor_total": Decimal("44.90"),
+            }
+        raise AssertionError(query)
+
+    monkeypatch.setattr(orders, "fetch_one", fake_fetch_one)
+    monkeypatch.setattr(orders, "fetch_all", lambda _conn, _q, _p=(): [])
+    response = client.post(f"/pedidos/{order_id}/preparar")
+    assert response.status_code == 200
+    assert response.json()["status"] == "pronto"
+    assert any("iniciar_preparacao" in q for q in queries)
+    assert any("SET status = 'pronto'" in q for q in queries)
 
 
 def test_payment_cannot_exceed_order_total(client, monkeypatch):

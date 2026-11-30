@@ -111,11 +111,13 @@ class ItemCreate(InputModel):
     produto_id: UUID
     quantidade: int = Field(gt=0)
     observacoes: str | None = None
+    com_acompanhamentos: bool | None = None
 
 
 class ItemPatch(InputModel):
     quantidade: int | None = Field(default=None, gt=0)
     observacoes: str | None = None
+    com_acompanhamentos: bool | None = None
 
 
 class OrderCreate(InputModel):

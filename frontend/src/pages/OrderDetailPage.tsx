@@ -21,6 +21,7 @@ import {
 } from "../components/StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
+import { hasChickenSides } from "../lib/chickenSides";
 import {
   buildChickenObservation,
   getInitialCut,
@@ -81,11 +82,13 @@ export function OrderDetailPage() {
   const [newItemQty, setNewItemQty] = useState("1");
   const [newItemCut, setNewItemCut] = useState<ChickenCut | null>(null);
   const [newItemObs, setNewItemObs] = useState("");
+  const [newItemSides, setNewItemSides] = useState(true);
 
   // Editar observação / corte de um item existente
   const [editingItem, setEditingItem] = useState<OrderItem | null>(null);
   const [editItemCut, setEditItemCut] = useState<ChickenCut | null>(null);
   const [editItemObs, setEditItemObs] = useState("");
+  const [editItemSides, setEditItemSides] = useState(true);
 
   // Cancelamento com confirmação
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -219,6 +222,7 @@ export function OrderDetailPage() {
     setNewItemProductId(productId);
     const prod = products.find((p) => p.id === productId);
     setNewItemCut(prod ? getInitialCut(prod) : null);
+    setNewItemSides(true);
   }
 
   async function handleAddItem(event: FormEvent) {
@@ -244,6 +248,7 @@ export function OrderDetailPage() {
         produto_id: newItemProductId,
         quantidade: qty,
         observacoes: obs,
+        ...(hasChickenSides(newItemProductId) ? { com_acompanhamentos: newItemSides } : {}),
       });
       setAddItemOpen(false);
       setNewItemQty("1");
@@ -285,6 +290,7 @@ export function OrderDetailPage() {
     setEditingItem(item);
     setEditItemCut(parsed.cut ?? getInitialCut(info));
     setEditItemObs(parsed.extraNote);
+    setEditItemSides(item.com_acompanhamentos ?? true);
   }
 
   async function handleSaveItemObs(event: FormEvent) {
@@ -308,6 +314,7 @@ export function OrderDetailPage() {
     try {
       await api.orders.updateItem(order.id, editingItem.id, {
         observacoes: nextObs,
+        ...(hasChickenSides(editingItem.produto_id) ? { com_acompanhamentos: editItemSides } : {}),
       });
       setEditingItem(null);
       await loadOrder();
@@ -515,12 +522,12 @@ export function OrderDetailPage() {
                 void runTransition(
                   "prepare",
                   api.orders.prepare,
-                  "Preparação iniciada."
+                  "Preparação iniciada e pedido marcado como pronto!"
                 )
               }
               className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-60"
             >
-              {busyAction === "prepare" ? "Iniciando..." : "Iniciar Preparação"}
+              {busyAction === "prepare" ? "Preparando..." : "Iniciar Preparação (Marcar Pronto)"}
             </button>
           ) : null}
 
@@ -654,6 +661,11 @@ export function OrderDetailPage() {
                           {item.observacoes ? (
                             <span className="rounded-md bg-orange-100 px-2 py-0.5 font-bold text-[#9A3412]">
                               {item.observacoes}
+                            </span>
+                          ) : null}
+                          {hasChickenSides(item.produto_id) && typeof item.com_acompanhamentos === "boolean" ? (
+                            <span className="rounded-md bg-stone-100 px-2 py-0.5 font-bold text-stone-700">
+                              {item.com_acompanhamentos ? "Com batata e farofa" : "Sem batata e farofa"}
                             </span>
                           ) : null}
                           {isEditable ? (
@@ -1115,6 +1127,13 @@ export function OrderDetailPage() {
             </div>
           ) : null}
 
+          {hasChickenSides(newItemProductId) ? (
+            <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
+              <input type="checkbox" checked={newItemSides} onChange={(e) => setNewItemSides(e.target.checked)} className="h-5 w-5 accent-[#9A3412]" />
+              Batata + farofa (+ {formatBRL("6.90")})
+            </label>
+          ) : null}
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-stone-700">
               Observação adicional (opcional)
@@ -1183,6 +1202,13 @@ export function OrderDetailPage() {
                 </div>
               ) : null;
             })()}
+
+            {hasChickenSides(editingItem.produto_id) ? (
+              <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
+                <input type="checkbox" checked={editItemSides} onChange={(e) => setEditItemSides(e.target.checked)} className="h-5 w-5 accent-[#9A3412]" />
+                Batata + farofa (+ {formatBRL("6.90")})
+              </label>
+            ) : null}
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-stone-700">

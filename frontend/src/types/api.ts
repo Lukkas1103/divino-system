@@ -125,6 +125,7 @@ export interface OrderItem {
   produto_nome: string;
   quantidade: number;
   preco_unitario: string;
+  com_acompanhamentos: boolean | null;
   observacoes: string | null;
   reserva_status: ReservaStatus | null;
   quantidade_reservada: number | null;
@@ -173,11 +174,13 @@ export interface ItemCreateInput {
   produto_id: string;
   quantidade: number;
   observacoes: string | null;
+  com_acompanhamentos?: boolean | null;
 }
 
 export interface ItemPatchInput {
   quantidade?: number;
   observacoes?: string | null;
+  com_acompanhamentos?: boolean;
 }
 
 export interface OrderCreateInput {

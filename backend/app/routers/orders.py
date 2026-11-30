@@ -19,6 +19,20 @@ EDITABLE_STATUSES = (
     "saiu_para_entrega",
 )
 PREPARED_STATUSES = ("em_preparacao", "pronto", "saiu_para_entrega")
+CHICKEN_PRODUCT_ID = UUID("1a45100d-f496-48a7-b2b5-3fd138ab6924")
+ACCOMPANIMENTS_DISCOUNT = Decimal("6.90")
+
+
+def _item_price(product: dict, product_id: UUID, with_sides: bool | None) -> tuple[Decimal, bool | None]:
+    if product_id != CHICKEN_PRODUCT_ID:
+        if with_sides is not None:
+            raise HTTPException(status_code=422, detail="Acompanhamentos disponíveis apenas para Frango Assado")
+        return product["preco"], None
+    selected = True if with_sides is None else with_sides
+    price = product["preco"] if selected else product["preco"] - ACCOMPANIMENTS_DISCOUNT
+    if price < 0:
+        raise HTTPException(status_code=422, detail="Preço do frango inválido")
+    return price, selected
 
 
 def _attach_orders_items(conn: Connection, orders: list[dict]) -> list[dict]:
@@ -106,17 +120,19 @@ def _insert_order_item(conn: Connection, order_id: UUID, payload: ItemCreate) ->
     )
     if not product["ativo"]:
         raise HTTPException(status_code=422, detail="Produto inativo")
+    price, with_sides = _item_price(product, payload.produto_id, payload.com_acompanhamentos)
     return fetch_one(
         conn,
         """INSERT INTO public.itens_pedido
-          (pedido_id, produto_id, quantidade, preco_unitario, observacoes)
-        VALUES (%s, %s, %s, %s, %s) RETURNING *""",
+          (pedido_id, produto_id, quantidade, preco_unitario, observacoes, com_acompanhamentos)
+        VALUES (%s, %s, %s, %s, %s, %s) RETURNING *""",
         (
             order_id,
             payload.produto_id,
             payload.quantidade,
-            product["preco"],
+            price,
             payload.observacoes,
+            with_sides,
         ),
     )
 
@@ -451,10 +467,10 @@ def patch_item(
         ),
         "Pedido",
     )
-    require_row(
+    item = require_row(
         fetch_one(
             conn,
-            "SELECT id FROM public.itens_pedido WHERE id = %s AND pedido_id = %s",
+            "SELECT id, produto_id FROM public.itens_pedido WHERE id = %s AND pedido_id = %s",
             (item_id, order_id),
         ),
         "Item",
@@ -462,6 +478,16 @@ def patch_item(
     values = payload.model_dump(exclude_unset=True)
     if "quantidade" in values and values["quantidade"] is None:
         raise HTTPException(status_code=422, detail="Quantidade não pode ser nula")
+    if "com_acompanhamentos" in values:
+        if values["com_acompanhamentos"] is None or item["produto_id"] != CHICKEN_PRODUCT_ID:
+            raise HTTPException(status_code=422, detail="Acompanhamentos inválidos para este item")
+        product = require_row(
+            fetch_one(conn, "SELECT preco FROM public.produtos WHERE id = %s FOR SHARE", (CHICKEN_PRODUCT_ID,)),
+            "Produto",
+        )
+        values["preco_unitario"], _ = _item_price(
+            product, CHICKEN_PRODUCT_ID, values["com_acompanhamentos"]
+        )
 
     row = _mutate_order_items(
         conn,
@@ -492,7 +518,6 @@ def delete_item(order_id: UUID, item_id: UUID, conn: Connection = Depends(get_co
 
     def _delete() -> None:
         fetch_one(conn, "DELETE FROM public.itens_pedido WHERE id = %s RETURNING id", (item_id,))
-        return None
 
     _mutate_order_items(conn, order, _delete)
     return Response(status_code=204)
@@ -536,6 +561,11 @@ def prepare_order(order_id: UUID, conn: Connection = Depends(get_conn)):
             detail="Preparação do delivery agendado começa 30 minutos antes",
         )
     fetch_one(conn, "SELECT public.iniciar_preparacao(%s)", (order_id,))
+    fetch_one(
+        conn,
+        "UPDATE public.pedidos SET status = 'pronto' WHERE id = %s RETURNING id",
+        (order_id,),
+    )
     return order_detail(conn, order_id)
 
 

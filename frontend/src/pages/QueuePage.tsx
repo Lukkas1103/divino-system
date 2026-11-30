@@ -29,7 +29,7 @@ function getNextAction(entry: QueueEntry): {
 } | null {
   switch (entry.status) {
     case "confirmado":
-      return { label: "Iniciar Preparação", action: api.orders.prepare };
+      return { label: "Iniciar Preparação (Marcar Pronto)", action: api.orders.prepare };
     case "em_preparacao":
       return { label: "Marcar Pronto", action: api.orders.ready };
     case "pronto":
@@ -338,6 +338,11 @@ export function QueuePage() {
                                     <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#9A3412]">
                                       {item.observacoes}
                                     </span>
+                                  </div>
+                                ) : null}
+                                {typeof item.com_acompanhamentos === "boolean" ? (
+                                  <div className="text-xs font-bold text-stone-700">
+                                    {item.com_acompanhamentos ? "Com batata e farofa" : "Sem batata e farofa"}
                                   </div>
                                 ) : null}
                               </div>
