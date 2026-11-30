@@ -521,6 +521,13 @@ export function OrdersPage() {
                                           </span>
                                         </div>
                                       ) : null}
+                                      {typeof item.com_acompanhamentos === "boolean" ? (
+                                        <div className="text-xs font-bold text-stone-700">
+                                          {item.com_acompanhamentos
+                                            ? "Com batata e farofa"
+                                            : "Sem batata e farofa"}
+                                        </div>
+                                      ) : null}
                                     </div>
                                     <span className="tabular-nums text-xs font-bold text-stone-700">
                                       {formatBRL(
@@ -681,6 +688,13 @@ export function OrdersPage() {
                                     {it.observacoes ? (
                                       <span className="ml-1 rounded bg-orange-100 px-1.5 py-0.5 font-bold text-[#9A3412]">
                                         {it.observacoes}
+                                      </span>
+                                    ) : null}
+                                    {typeof it.com_acompanhamentos === "boolean" ? (
+                                      <span className="ml-1 rounded bg-stone-100 px-1.5 py-0.5 font-semibold text-stone-700">
+                                        {it.com_acompanhamentos
+                                          ? "+ batata + farofa"
+                                          : "sem batata/farofa"}
                                       </span>
                                     ) : null}
                                   </li>

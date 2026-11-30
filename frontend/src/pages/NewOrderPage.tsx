@@ -729,6 +729,7 @@ export function NewOrderPage() {
                     item.cut,
                     item.observacoes
                   );
+                  const showSidesBadge = hasChickenSides(item.product.id);
                   return (
                     <li
                       key={item.product.id}
@@ -738,6 +739,13 @@ export function NewOrderPage() {
                         <p className="font-semibold text-stone-900">
                           {item.quantidade}x {item.product.nome}
                         </p>
+                        {showSidesBadge ? (
+                          <p className="text-xs font-semibold text-stone-600">
+                            {item.com_acompanhamentos
+                              ? "Com batata e farofa"
+                              : "Sem batata e farofa (- R$ 6,90)"}
+                          </p>
+                        ) : null}
                         {fullObs ? (
                           <p className="text-xs font-medium text-[#9A3412]">{fullObs}</p>
                         ) : rule === "mandatory" ? (
