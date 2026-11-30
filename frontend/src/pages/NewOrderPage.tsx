@@ -60,6 +60,7 @@ export function NewOrderPage() {
   const [preferredCutByProduct, setPreferredCutByProduct] = useState<
     Record<string, ChickenCut>
   >({});
+  const [preferredSidesByProduct, setPreferredSidesByProduct] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -169,7 +170,7 @@ export function NewOrderPage() {
           quantidade: nextQty,
           cut: existing ? existing.cut : initialCut,
           observacoes: existing?.observacoes ?? "",
-          com_acompanhamentos: existing?.com_acompanhamentos ?? true,
+          com_acompanhamentos: existing?.com_acompanhamentos ?? preferredSidesByProduct[product.id] ?? true,
         },
       };
     });
@@ -187,7 +188,7 @@ export function NewOrderPage() {
             quantidade: 1,
             cut,
             observacoes: "",
-            com_acompanhamentos: true,
+            com_acompanhamentos: preferredSidesByProduct[product.id] ?? true,
           },
         };
       }
@@ -215,10 +216,12 @@ export function NewOrderPage() {
   }
 
   function toggleSides(productId: string) {
+    const selected = cart[productId]?.com_acompanhamentos ?? preferredSidesByProduct[productId] ?? true;
+    setPreferredSidesByProduct((prev) => ({ ...prev, [productId]: !selected }));
     setCart((prev) => {
       const existing = prev[productId];
       if (!existing) return prev;
-      return { ...prev, [productId]: { ...existing, com_acompanhamentos: !existing.com_acompanhamentos } };
+      return { ...prev, [productId]: { ...existing, com_acompanhamentos: !selected } };
     });
   }
 
@@ -581,6 +584,7 @@ export function NewOrderPage() {
                   const activeCut = currentItem
                     ? currentItem.cut
                     : preferredCutByProduct[product.id] ?? getInitialCut(product);
+                  const withSides = currentItem?.com_acompanhamentos ?? preferredSidesByProduct[product.id] ?? true;
                   const missingMandatoryCut =
                     qty > 0 && cutRule === "mandatory" && !activeCut;
 
@@ -600,8 +604,14 @@ export function NewOrderPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-bold text-stone-900">{product.nome}</p>
                             <span className="tabular-nums text-sm font-extrabold text-[#9A3412]">
-                              {formatBRL(chickenUnitPrice(product.preco, product.id, currentItem?.com_acompanhamentos ?? true))}
+                              {formatBRL(chickenUnitPrice(product.preco, product.id, withSides))}
                             </span>
+                            {hasChickenSides(product.id) ? (
+                              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-stone-700">
+                                <input type="checkbox" checked={withSides} onChange={() => toggleSides(product.id)} className="h-4 w-4 accent-[#9A3412]" />
+                                + batata + farofa
+                              </label>
+                            ) : null}
                           </div>
                           {product.descricao ? (
                             <p className="text-xs text-stone-500">{product.descricao}</p>
@@ -678,13 +688,6 @@ export function NewOrderPage() {
                             </div>
                           </div>
                         </div>
-                      ) : null}
-
-                      {hasChickenSides(product.id) && qty > 0 ? (
-                        <label className="mt-3 flex cursor-pointer items-center gap-2 border-t border-stone-200/80 pt-3 text-sm font-semibold text-stone-800">
-                          <input type="checkbox" checked={currentItem.com_acompanhamentos} onChange={() => toggleSides(product.id)} className="h-5 w-5 accent-[#9A3412]" />
-                          Batata + farofa (+ {formatBRL("6.90")})
-                        </label>
                       ) : null}
 
                       {qty > 0 ? (

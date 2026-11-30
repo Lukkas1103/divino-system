@@ -61,7 +61,8 @@ export function StockPage() {
         api.stock.movements(undefined, 50),
         api.products.list(),
       ]);
-      setStock(stockData);
+      const activeProductIds = new Set(prodData.filter((p) => p.ativo).map((p) => p.id));
+      setStock(stockData.filter((row) => activeProductIds.has(row.produto_id)));
       setMovements(movData);
       setProducts(prodData);
       setError(null);
@@ -77,12 +78,12 @@ export function StockPage() {
   }, [loadStock]);
 
   const controlledProducts = useMemo(
-    () => products.filter((p) => p.tipo_estoque !== "sem_controle"),
+    () => products.filter((p) => p.ativo && p.tipo_estoque !== "sem_controle"),
     [products]
   );
 
   const chickenProducts = useMemo(
-    () => products.filter((p) => p.tipo_estoque === "frango"),
+    () => products.filter((p) => p.ativo && p.tipo_estoque === "frango"),
     [products]
   );
 

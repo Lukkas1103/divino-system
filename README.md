@@ -6,7 +6,7 @@ Sistema operacional para loja de frangos assados composto por API em Python/Fast
 
 **Frango assado:** há um único produto ativo para novos pedidos. Batata + farofa vêm marcadas por padrão (R$ 44,90); ao desmarcar o conjunto, a API desconta R$ 6,90 (R$ 38,00). O corte Inteiro/Cortado continua obrigatório. A escolha fica no item do pedido e o preço unitário é calculado pelo servidor. Pedidos antigos do combo preservam seus preços e estoque. A alteração de banco está documentada em `backend/migrations/20261130_frango_acompanhamentos.sql` e já foi aplicada no Supabase.
 
-Ao iniciar a preparação, a API consome a reserva e marca o pedido como `pronto` na mesma transação. Publique o backend e reconstrua o frontend para disponibilizar as alterações na loja.
+Ao iniciar a preparação, a API consome a reserva e marca o pedido como `pronto` na mesma transação. Para publicar alterações, implante primeiro a API em `backend/` usando a versão fixada do Wrangler em `tools/wrangler/` (`npm ci` nessa pasta; depois, em `backend/`, `..\tools\wrangler\node_modules\.bin\wrangler.cmd deploy`). Faça o push para `main` somente após confirmar a API: o Cloudflare Pages está ligado ao GitHub e reconstrói automaticamente `frontend/` quando essa pasta muda.
 
 1. Instale Python 3.14 e crie um ambiente virtual na raiz: `py -3.14 -m venv .venv`.
 2. Instale as versões fixadas: `.venv\Scripts\python.exe -m pip install -r backend\requirements.txt`.

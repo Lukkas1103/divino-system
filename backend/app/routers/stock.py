@@ -37,8 +37,10 @@ def list_stock(
                (d.reservados + COALESCE(el.qtd, 0))::integer AS reservados,
                d.sem_reserva
         FROM public.disponibilidade_estoque d
+        JOIN public.produtos produto ON produto.id = d.produto_id
         LEFT JOIN em_loja el ON el.produto_id = d.produto_id AND el.local = d.local
-        WHERE (%s::uuid IS NULL OR d.produto_id = %s)
+        WHERE produto.ativo
+          AND (%s::uuid IS NULL OR d.produto_id = %s)
           AND (%s::text IS NULL OR d.local = %s)
         ORDER BY d.nome, d.local""",
         (produto_id, produto_id, local, local),

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../context/ToastContext";
 import { DashboardPage } from "../pages/DashboardPage";
 import { LoginPage } from "../pages/LoginPage";
+import { NewOrderPage } from "../pages/NewOrderPage";
 import { analyzeOrderPendency } from "../pages/OrdersPage";
 import { QueuePage } from "../pages/QueuePage";
 import { StockPage } from "../pages/StockPage";
@@ -50,6 +51,27 @@ describe("Operational pages", () => {
     await user.click(screen.getByRole("button", { name: /Entrar no sistema/i }));
 
     expect(mockLogin).toHaveBeenCalledWith("loja@frangueira.com", "segredo123");
+  });
+
+  it("shows chicken sides beside the price before adding the item", async () => {
+    vi.spyOn(api.products, "list").mockResolvedValueOnce([{
+      id: "1a45100d-f496-48a7-b2b5-3fd138ab6924",
+      nome: "Frango Assado",
+      descricao: null,
+      preco: "44.90",
+      tipo_estoque: "frango",
+      ativo: true,
+      criado_em: "2026-11-30T12:00:00-03:00",
+    }]);
+    vi.spyOn(api.stock, "list").mockResolvedValueOnce([]);
+    vi.spyOn(api.customers, "list").mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<MemoryRouter><ToastProvider><NewOrderPage /></ToastProvider></MemoryRouter>);
+    const sides = await screen.findByLabelText("+ batata + farofa");
+    expect(sides).toBeChecked();
+    expect(screen.getByText("R$ 44,90")).toBeInTheDocument();
+    await user.click(sides);
+    expect(screen.getByText("R$ 38,00")).toBeInTheDocument();
   });
 
   it("renders chicken KPIs and open queue on DashboardPage", async () => {
@@ -111,6 +133,15 @@ describe("Operational pages", () => {
         ativo: true,
         criado_em: "2026-11-29T10:00:00-03:00",
       },
+      {
+        id: "old-combo",
+        nome: "Frango Assado + Farofa + Batata",
+        descricao: null,
+        preco: "44.90",
+        tipo_estoque: "frango",
+        ativo: false,
+        criado_em: "2026-11-29T10:00:00-03:00",
+      },
     ]);
 
     const user = userEvent.setup();
@@ -126,6 +157,7 @@ describe("Operational pages", () => {
       expect(screen.getByRole("button", { name: /Abastecer Frangueira/i })).toBeEnabled()
     );
     await user.click(screen.getByRole("button", { name: /Abastecer Frangueira/i }));
+    expect(screen.queryByRole("option", { name: /Frango Assado \+ Farofa/ })).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText(/Quantidade/i));
     await user.type(screen.getByLabelText(/Quantidade/i), "10");
     await user.click(screen.getByRole("button", { name: /Confirmar movimentação/i }));
