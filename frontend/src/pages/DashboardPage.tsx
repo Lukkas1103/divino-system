@@ -77,7 +77,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Cabeçalho Hero Divino Frango */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#F4DFD1] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#EA580C] p-5 text-white shadow-lg sm:p-6">
+      <div className="relative overflow-hidden rounded-3xl border border-[#F0E4DC] bg-gradient-to-r from-[#C8281E] via-[#D9381E] to-[#EA580C] p-5 text-white shadow-md sm:p-6">
         <div className="pointer-events-none absolute -top-16 -right-16 h-52 w-52 rounded-full bg-[#F5B82E]/25 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
