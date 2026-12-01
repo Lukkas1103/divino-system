@@ -148,7 +148,7 @@ export function QueuePage() {
           onClick={() => setDeliveryFilter("all")}
           className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-1.5 text-sm font-bold transition ${
             deliveryFilter === "all"
-              ? "border-[#9A3412] bg-[#9A3412] text-white"
+              ? "border-[#C8281E] bg-gradient-to-r from-[#C8281E] to-[#EA580C] text-white"
               : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
           }`}
         >
@@ -225,7 +225,7 @@ export function QueuePage() {
             return (
               <article
                 key={entry.id}
-                className={`flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs ${
+                className={`flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[#F4DFD1] bg-white shadow-[0_2px_10px_-3px_rgba(154,42,18,0.06)] ${
                   isDelivery
                     ? "border-l-4 border-l-amber-500"
                     : "border-l-4 border-l-emerald-600"
@@ -234,10 +234,10 @@ export function QueuePage() {
                 <div>
                   {/* Faixa visual clara: DELIVERY vs RETIRADA */}
                   <div
-                    className={`flex items-center justify-between px-4 py-2 text-xs font-extrabold uppercase tracking-wider ${
+                    className={`flex items-center justify-between px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider ${
                       isDelivery
-                        ? "bg-amber-100/90 text-amber-950"
-                        : "bg-emerald-100/90 text-emerald-950"
+                        ? "bg-gradient-to-r from-[#F5B82E] to-[#FDBA74] text-[#23120B]"
+                        : "bg-gradient-to-r from-emerald-600 to-emerald-500 text-white"
                     }`}
                   >
                     <span className="inline-flex items-center gap-1.5">
@@ -272,14 +272,14 @@ export function QueuePage() {
                       <div className="flex items-center gap-3">
                         <Link
                           to={`/pedidos/${entry.id}?editar=1`}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-stone-700 hover:text-[#9A3412]"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-stone-700 hover:text-[#C8281E]"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           Editar
                         </Link>
                         <Link
                           to={`/pedidos/${entry.id}`}
-                          className="text-sm font-semibold text-[#9A3412] hover:underline"
+                          className="text-sm font-semibold text-[#C8281E] hover:underline"
                         >
                           Ver detalhes
                         </Link>
@@ -289,7 +289,7 @@ export function QueuePage() {
                     {/* Cliente */}
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm">
                       <div className="flex items-center gap-2 font-bold text-stone-900">
-                        <User className="h-4 w-4 text-[#9A3412]" />
+                        <User className="h-4 w-4 text-[#C8281E]" />
                         <span>{entry.cliente_nome || "Cliente não informado"}</span>
                       </div>
                       {entry.cliente_telefone ? (
@@ -325,7 +325,7 @@ export function QueuePage() {
                     {/* Itens solicitados */}
                     <div className="rounded-xl border border-stone-200 bg-white p-3">
                       <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
-                        <UtensilsCrossed className="h-3.5 w-3.5 text-[#9A3412]" />
+                        <UtensilsCrossed className="h-3.5 w-3.5 text-[#C8281E]" />
                         Itens solicitados
                       </p>
                       {items.length === 0 ? (
@@ -343,7 +343,7 @@ export function QueuePage() {
                                 </span>
                                 {item.observacoes ? (
                                   <div>
-                                    <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#9A3412]">
+                                    <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#C8281E]">
                                       {item.observacoes}
                                     </span>
                                   </div>
@@ -447,7 +447,7 @@ export function QueuePage() {
                       type="button"
                       disabled={busyId === entry.id || lockedBySchedule || lockedByPayment}
                       onClick={() => void handleAdvance(entry)}
-                      className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-xs transition hover:bg-[#7C2D12] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                      className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-3 text-sm font-bold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
                     >
                       {busyId === entry.id
                         ? "Atualizando..."

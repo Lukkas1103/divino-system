@@ -404,7 +404,7 @@ export function NewOrderPage() {
                       onClick={() => setOrigem(opt.value)}
                       className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
                         origem === opt.value
-                          ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                          ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                           : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                       }`}
                     >
@@ -436,7 +436,7 @@ export function NewOrderPage() {
                       }}
                       className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
                         tipoEntrega === opt.value
-                          ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                          ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                           : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                       }`}
                     >
@@ -456,7 +456,7 @@ export function NewOrderPage() {
                 <button
                   type="button"
                   onClick={() => setNewCustomerOpen(true)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#9A3412] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#C8281E] hover:underline"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
                   Novo cliente rápido
@@ -478,7 +478,7 @@ export function NewOrderPage() {
                     value={clienteNome}
                     onChange={(e) => setClienteNome(e.target.value)}
                     placeholder="Digite o nome do cliente..."
-                    className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                    className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
                 </div>
                 <div>
@@ -495,7 +495,7 @@ export function NewOrderPage() {
                     value={clienteTelefone}
                     onChange={(e) => setClienteTelefone(e.target.value)}
                     placeholder="(22) 99999-9999"
-                    className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                    className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
                 </div>
               </div>
@@ -506,14 +506,14 @@ export function NewOrderPage() {
                   value={customerFilter}
                   onChange={(e) => setCustomerFilter(e.target.value)}
                   placeholder="Buscar cliente já cadastrado..."
-                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
+                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#C8281E]"
                 />
                 <select
                   id="cliente-select"
                   aria-label="Selecionar cliente cadastrado"
                   value={clienteId}
                   onChange={(e) => handleSelectExistingCustomer(e.target.value)}
-                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
+                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#C8281E]"
                 >
                   <option value="">Ou escolha um cliente cadastrado ({filteredCustomers.length})</option>
                   {filteredCustomers.map((c) => (
@@ -541,7 +541,7 @@ export function NewOrderPage() {
                     value={enderecoEntrega}
                     onChange={(e) => setEnderecoEntrega(e.target.value)}
                     placeholder="Rua, número, bairro e referência"
-                    className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                    className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
                 </div>
                 <div>
@@ -558,7 +558,7 @@ export function NewOrderPage() {
                     value={taxaInput}
                     onChange={(e) => setTaxaInput(e.target.value)}
                     placeholder="0,00"
-                    className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                    className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
                 </div>
               </div>
@@ -578,7 +578,7 @@ export function NewOrderPage() {
                     type="time"
                     value={horarioInput}
                     onChange={(e) => setHorarioInput(e.target.value)}
-                    className="tabular-nums min-h-11 flex-1 rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                    className="tabular-nums min-h-11 flex-1 rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
                   {horarioInput ? (
                     <button
@@ -608,7 +608,7 @@ export function NewOrderPage() {
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder="Ex.: troco para R$ 100, campainha..."
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
                 />
               </div>
             </div>
@@ -625,7 +625,7 @@ export function NewOrderPage() {
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
                   placeholder="Buscar produto..."
-                  className="min-h-10 w-full rounded-xl border border-stone-300 pr-3 pl-9 text-sm outline-none focus:border-[#9A3412]"
+                  className="min-h-10 w-full rounded-xl border border-stone-300 pr-3 pl-9 text-sm outline-none focus:border-[#C8281E]"
                 />
               </div>
             </div>
@@ -662,7 +662,7 @@ export function NewOrderPage() {
                         missingMandatoryCut
                           ? "border-amber-400 bg-amber-50/50"
                           : qty > 0
-                            ? "border-[#9A3412]/50 bg-orange-50/40"
+                            ? "border-[#C8281E]/50 bg-[#FFF5EC]"
                             : "border-stone-200 bg-white"
                       }`}
                     >
@@ -670,12 +670,12 @@ export function NewOrderPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-bold text-stone-900">{product.nome}</p>
-                            <span className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                            <span className="tabular-nums text-sm font-extrabold text-[#C8281E]">
                               {formatBRL(chickenUnitPrice(product.preco, product.id, withSides))}
                             </span>
                             {hasChickenSides(product.id) ? (
                               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-stone-700">
-                                <input type="checkbox" checked={withSides} onChange={() => toggleSides(product.id)} className="h-4 w-4 accent-[#9A3412]" />
+                                <input type="checkbox" checked={withSides} onChange={() => toggleSides(product.id)} className="h-4 w-4 accent-[#C8281E]" />
                                 + Batata + Farofa
                               </label>
                             ) : null}
@@ -709,7 +709,7 @@ export function NewOrderPage() {
                             type="button"
                             onClick={() => adjustItem(product, 1)}
                             aria-label={`Adicionar ${product.nome}`}
-                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#9A3412] text-white hover:bg-[#7C2D12]"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] text-white hover:brightness-105"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -742,7 +742,7 @@ export function NewOrderPage() {
                                     onClick={() => selectCut(product, cutOption)}
                                     className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
                                       selected
-                                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                                        ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                                         : missingMandatoryCut
                                           ? "border-amber-400 bg-white text-stone-800 hover:bg-amber-50"
                                           : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
@@ -767,7 +767,7 @@ export function NewOrderPage() {
                               ? "Observação adicional do item (ex.: bem passado, sem farofa)..."
                               : "Observação do item (opcional)..."
                           }
-                          className="mt-2.5 min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
+                          className="mt-2.5 min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#C8281E]"
                         />
                       ) : null}
                     </div>
@@ -814,7 +814,7 @@ export function NewOrderPage() {
                           </p>
                         ) : null}
                         {fullObs ? (
-                          <p className="text-xs font-medium text-[#9A3412]">{fullObs}</p>
+                          <p className="text-xs font-medium text-[#C8281E]">{fullObs}</p>
                         ) : rule === "mandatory" ? (
                           <p className="text-xs font-bold text-amber-700">
                             Escolha Inteiro ou Cortado *
@@ -843,7 +843,7 @@ export function NewOrderPage() {
               </div>
               <div className="flex justify-between pt-1 text-base font-extrabold text-stone-900">
                 <span>Total do pedido</span>
-                <span className="tabular-nums text-[#9A3412]">{formatBRL(estimatedTotal)}</span>
+                <span className="tabular-nums text-[#C8281E]">{formatBRL(estimatedTotal)}</span>
               </div>
             </div>
 
@@ -852,7 +852,7 @@ export function NewOrderPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void submitOrder()}
-                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#7C2D12] disabled:opacity-60"
+                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60"
               >
                 {submitting ? "Reservando pedido..." : "Confirmar e Reservar Pedido"}
               </button>
@@ -882,7 +882,7 @@ export function NewOrderPage() {
               value={newCustomerName}
               onChange={(e) => setNewCustomerName(e.target.value)}
               placeholder="Nome do cliente"
-              className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+              className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
             />
           </div>
           <div>
@@ -895,7 +895,7 @@ export function NewOrderPage() {
               value={newCustomerPhone}
               onChange={(e) => setNewCustomerPhone(e.target.value)}
               placeholder="(11) 99999-9999"
-              className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+              className="min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -909,7 +909,7 @@ export function NewOrderPage() {
             <button
               type="submit"
               disabled={creatingCustomer}
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
             >
               {creatingCustomer ? "Salvando..." : "Cadastrar"}
             </button>

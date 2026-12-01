@@ -31,8 +31,8 @@ const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; classes: strin
 };
 
 const DELIVERY_META: Record<DeliveryType, { label: string; classes: string }> = {
-  retirada: { label: "Retirada", classes: "bg-orange-100 text-orange-950 border-orange-200" },
-  delivery: { label: "Delivery", classes: "bg-amber-100 text-amber-950 border-amber-300" },
+  retirada: { label: "Retirada", classes: "bg-emerald-100 text-emerald-950 border-emerald-300" },
+  delivery: { label: "Delivery", classes: "bg-[#FEF3C7] text-[#92400E] border-[#F5B82E]" },
 };
 
 const ORIGIN_LABEL: Record<OrderOrigin, string> = {

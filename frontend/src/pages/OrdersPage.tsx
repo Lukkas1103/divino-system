@@ -283,7 +283,7 @@ export function OrdersPage() {
           <button
             type="button"
             onClick={() => navigate("/pedidos/novo")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9A3412] px-4 py-2 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-2 text-sm font-bold text-white shadow-xs hover:brightness-105"
           >
             <Plus className="h-4 w-4" />
             Novo Pedido
@@ -302,7 +302,7 @@ export function OrdersPage() {
               onClick={() => selectStatus(tab.value)}
               className={`min-h-10 shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
                 active
-                  ? "border-[#9A3412] bg-[#9A3412] text-white"
+                  ? "border-[#C8281E] bg-gradient-to-r from-[#C8281E] to-[#EA580C] text-white"
                   : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
               }`}
             >
@@ -314,17 +314,17 @@ export function OrdersPage() {
 
       {/* Filtro rápido Delivery vs Retirada */}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setDeliveryFilter("all")}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-1.5 text-sm font-bold transition ${
-            deliveryFilter === "all"
-              ? "border-stone-900 bg-stone-900 text-white"
-              : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
-          }`}
-        >
-          Todos ({counts.total})
-        </button>
+          <button
+            type="button"
+            onClick={() => setDeliveryFilter("all")}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-1.5 text-sm font-bold transition ${
+              deliveryFilter === "all"
+                ? "border-[#C8281E] bg-gradient-to-r from-[#C8281E] to-[#EA580C] text-white shadow-sm"
+                : "border-[#F4DFD1] bg-white text-stone-700 hover:bg-[#FFF5EC]"
+            }`}
+          >
+            Todos ({counts.total})
+          </button>
         <button
           type="button"
           onClick={() => setDeliveryFilter("delivery")}
@@ -371,7 +371,7 @@ export function OrdersPage() {
             <button
               type="button"
               onClick={() => navigate("/pedidos/novo")}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9A3412] px-4 py-2.5 text-sm font-bold text-white"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-2.5 text-sm font-bold text-white"
             >
               <Plus className="h-4 w-4" />
               Registrar pedido
@@ -406,7 +406,7 @@ export function OrdersPage() {
                   return (
                     <article
                       key={order.id}
-                      className={`flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs ${
+                      className={`flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[#F4DFD1] bg-white shadow-[0_2px_10px_-3px_rgba(154,42,18,0.06)] ${
                         isDelivery
                           ? "border-l-4 border-l-amber-500"
                           : "border-l-4 border-l-emerald-600"
@@ -415,10 +415,10 @@ export function OrdersPage() {
                       <div>
                         {/* Faixa visual: DELIVERY vs RETIRADA */}
                         <div
-                          className={`flex items-center justify-between px-4 py-2 text-xs font-extrabold uppercase tracking-wider ${
+                          className={`flex items-center justify-between px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider ${
                             isDelivery
-                              ? "bg-amber-100/90 text-amber-950"
-                              : "bg-emerald-100/90 text-emerald-950"
+                              ? "bg-gradient-to-r from-[#F5B82E] to-[#FDBA74] text-[#23120B]"
+                              : "bg-gradient-to-r from-emerald-600 to-emerald-500 text-white"
                           }`}
                         >
                           <span className="inline-flex items-center gap-1.5">
@@ -490,7 +490,7 @@ export function OrdersPage() {
                           {/* Cliente */}
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm">
                             <div className="flex items-center gap-2 font-bold text-stone-900">
-                              <User className="h-4 w-4 text-[#9A3412]" />
+                              <User className="h-4 w-4 text-[#C8281E]" />
                               <span>{order.cliente_nome || "Cliente não informado"}</span>
                             </div>
                             {order.cliente_telefone ? (
@@ -517,7 +517,7 @@ export function OrdersPage() {
                           {/* Itens Solicitados */}
                           <div className="rounded-xl border border-stone-200 bg-white p-3">
                             <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
-                              <UtensilsCrossed className="h-3.5 w-3.5 text-[#9A3412]" />
+                              <UtensilsCrossed className="h-3.5 w-3.5 text-[#C8281E]" />
                               Itens solicitados
                             </p>
                             {items.length === 0 ? (
@@ -535,7 +535,7 @@ export function OrdersPage() {
                                       </span>
                                       {item.observacoes ? (
                                         <div>
-                                          <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#9A3412]">
+                                          <span className="inline-block rounded-md bg-orange-100 px-2 py-0.5 text-xs font-bold text-[#C8281E]">
                                             {item.observacoes}
                                           </span>
                                         </div>
@@ -633,7 +633,7 @@ export function OrdersPage() {
                         {editable ? (
                           <Link
                             to={`/pedidos/${order.id}?editar=1`}
-                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2.5 text-xs font-bold text-[#9A3412] transition hover:bg-orange-100 sm:text-sm"
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#F5B82E] bg-[#FFF3E6] px-3.5 py-2.5 text-xs font-bold text-[#C8281E] transition hover:bg-orange-100 sm:text-sm"
                           >
                             <Edit3 className="h-4 w-4" />
                             Editar
@@ -665,7 +665,7 @@ export function OrdersPage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-xs">
+              <div className="overflow-x-auto rounded-2xl border border-[#F4DFD1] bg-white shadow-[0_2px_10px_-3px_rgba(154,42,18,0.06)]">
                 <table className="w-full min-w-[720px] border-collapse text-left text-sm">
                   <thead className="border-b border-stone-200 bg-stone-50 text-xs font-bold uppercase tracking-wider text-stone-600">
                     <tr>
@@ -709,7 +709,7 @@ export function OrdersPage() {
                                   <li key={it.id} className="text-stone-800">
                                     <strong>{it.quantidade}x</strong> {it.produto_nome}
                                     {it.observacoes ? (
-                                      <span className="ml-1 rounded bg-orange-100 px-1.5 py-0.5 font-bold text-[#9A3412]">
+                                      <span className="ml-1 rounded bg-orange-100 px-1.5 py-0.5 font-bold text-[#C8281E]">
                                         {it.observacoes}
                                       </span>
                                     ) : null}
@@ -762,7 +762,7 @@ export function OrdersPage() {
                               {editable ? (
                                 <Link
                                   to={`/pedidos/${order.id}?editar=1`}
-                                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#9A3412] hover:bg-orange-100"
+                                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#F5B82E] bg-[#FFF3E6] px-3 py-1.5 text-xs font-bold text-[#C8281E] hover:bg-orange-100"
                                 >
                                   <Edit3 className="h-3.5 w-3.5" />
                                   Editar
@@ -770,7 +770,7 @@ export function OrdersPage() {
                               ) : null}
                               <Link
                                 to={`/pedidos/${order.id}`}
-                                className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 hover:border-[#9A3412] hover:text-[#9A3412]"
+                                className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 hover:border-[#C8281E] hover:text-[#C8281E]"
                               >
                                 Abrir
                               </Link>
@@ -808,7 +808,7 @@ export function OrdersPage() {
                   onClick={() => setPayForma(forma)}
                   className={`min-h-11 rounded-xl border text-sm font-bold ${
                     payForma === forma
-                      ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                      ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                       : "border-stone-300 bg-white text-stone-700"
                   }`}
                 >
@@ -828,7 +828,7 @@ export function OrdersPage() {
                 required
                 value={payValor}
                 onChange={(e) => setPayValor(e.target.value)}
-                className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
               />
             </div>
 
@@ -838,7 +838,7 @@ export function OrdersPage() {
                   type="checkbox"
                   checked={payConfirmado}
                   onChange={(e) => setPayConfirmado(e.target.checked)}
-                  className="h-4 w-4 accent-[#9A3412]"
+                  className="h-4 w-4 accent-[#C8281E]"
                 />
                 Já pago agora (desmarque se o motoboy vai cobrar na maquininha na entrega)
               </label>

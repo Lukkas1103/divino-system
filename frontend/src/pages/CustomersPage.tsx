@@ -105,7 +105,7 @@ export function CustomersPage() {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9A3412] px-4 py-2 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12]"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-2 text-sm font-bold text-white shadow-xs hover:brightness-105"
         >
           <Plus className="h-4 w-4" />
           Novo Cliente
@@ -119,7 +119,7 @@ export function CustomersPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Buscar por nome ou telefone..."
-          className="min-h-11 w-full rounded-xl border border-stone-300 bg-white pr-3.5 pl-10 text-sm outline-none focus:border-[#9A3412]"
+          className="min-h-11 w-full rounded-xl border border-stone-300 bg-white pr-3.5 pl-10 text-sm outline-none focus:border-[#C8281E]"
         />
       </div>
 
@@ -205,7 +205,7 @@ export function CustomersPage() {
             <button
               type="submit"
               disabled={saving}
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
             >
               {saving ? "Salvando..." : "Salvar"}
             </button>

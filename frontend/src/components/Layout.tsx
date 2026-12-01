@@ -41,7 +41,7 @@ const SECONDARY_NAV: Array<{
 const PAGE_TITLES: Record<string, string> = {
   "/": "Painel Operacional",
   "/fila": "Fila de Preparação",
-  "/pedidos": "Pedidos",
+  "/pedidos": "Pedidos e Caixa",
   "/pedidos/novo": "Novo Pedido",
   "/estoque": "Estoque",
   "/produtos": "Cardápio e Preços",
@@ -58,34 +58,48 @@ export function Layout({ children }: { children: ReactNode }) {
     ? location.pathname === "/pedidos/novo"
       ? "Novo Pedido"
       : "Detalhes do Pedido"
-    : PAGE_TITLES[location.pathname] ?? "Frangueira";
+    : PAGE_TITLES[location.pathname] ?? "Divino Frango";
 
   return (
-    <div className="min-h-dvh bg-[#FAF7F2] text-stone-900 lg:flex">
-      {/* Sidebar Desktop / Tablet Paisagem */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-stone-200 lg:bg-white">
-        <div className="flex items-center gap-3 border-b border-stone-200 px-5 py-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#9A3412] text-amber-100 shadow-sm">
-            <Flame className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-base font-extrabold tracking-tight text-stone-900">Frangueira</p>
-            <p className="text-xs font-medium text-stone-500">Operação da loja</p>
+    <div className="min-h-dvh text-[#23120B] lg:flex">
+      {/* Sidebar Desktop / Tablet Paisagem — Identidade Divino Frango */}
+      <aside className="df-sidebar hidden text-white shadow-xl lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-68 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#530A07]">
+        {/* Marca */}
+        <div className="relative overflow-hidden border-b border-white/15 px-5 py-5">
+          <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-[#F5B82E]/20 blur-2xl" />
+          <div className="relative flex items-center gap-3.5">
+            <div className="h-13 w-13 shrink-0 overflow-hidden rounded-2xl border-2 border-[#F5B82E] bg-white p-0.5 shadow-md">
+              <img
+                src="/logo-divino-frango.jpg"
+                alt="Logo Divino Frango"
+                className="h-full w-full rounded-xl object-cover"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="font-brand truncate text-lg font-extrabold tracking-tight text-white">
+                Divino Frango
+              </p>
+              <p className="truncate text-[11px] font-semibold text-[#FDE68A]">
+                Sabor que impressiona!
+              </p>
+            </div>
           </div>
         </div>
 
+        {/* CTA Novo Pedido em Amarelo Dourado de destaque */}
         <div className="p-4">
           <button
             type="button"
             onClick={() => navigate("/pedidos/novo")}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#7C2D12] active:scale-[0.99]"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#F5B82E] to-[#F97316] px-4 py-3 text-sm font-extrabold text-[#23120B] shadow-lg shadow-black/20 transition hover:brightness-105 active:scale-[0.985]"
           >
-            <Plus className="h-5 w-5" />
+            <Plus className="h-5 w-5 stroke-[2.5]" />
             Novo Pedido
           </button>
         </div>
 
-        <nav aria-label="Menu principal" className="flex-1 space-y-1 px-3">
+        {/* Navegação principal */}
+        <nav aria-label="Menu principal" className="flex-1 space-y-1.5 px-3.5">
           {[...PRIMARY_NAV, ...SECONDARY_NAV].map((item) => {
             const Icon = item.icon;
             return (
@@ -94,33 +108,46 @@ export function Layout({ children }: { children: ReactNode }) {
                 to={item.to}
                 end={item.end ?? false}
                 className={({ isActive }) =>
-                  `flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                  `group flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
                     isActive
-                      ? "bg-orange-50 text-[#9A3412]"
-                      : "text-stone-700 hover:bg-stone-100 hover:text-stone-950"
+                      ? "bg-white text-[#B41E17] shadow-md shadow-black/15"
+                      : "text-white/85 hover:bg-white/10 hover:text-white"
                   }`
                 }
               >
-                <Icon className="h-5 w-5 shrink-0" />
-                {item.label === "Fila" ? "Fila de Preparação" : item.label}
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className={`h-5 w-5 shrink-0 transition ${
+                        isActive ? "text-[#EA580C]" : "text-[#FDE68A]/85 group-hover:text-[#F5B82E]"
+                      }`}
+                    />
+                    <span>{item.label === "Fila" ? "Fila de Preparação" : item.label}</span>
+                  </>
+                )}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="border-t border-stone-200 p-3">
-          <div className="mb-2 flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-stone-500">
+        {/* Status e Logout */}
+        <div className="border-t border-white/15 p-3.5">
+          <div className="mb-2 flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2 text-xs font-semibold text-white/90">
             <span
-              className={`h-2 w-2 rounded-full ${isOnline ? "bg-emerald-500" : "bg-rose-500"}`}
+              className={`h-2.5 w-2.5 rounded-full ${
+                isOnline
+                  ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                  : "bg-amber-300"
+              }`}
             />
-            {isOnline ? "Conectado ao servidor" : "Sem internet"}
+            {isOnline ? "Sistema conectado" : "Sem internet"}
           </div>
           <button
             type="button"
             onClick={logout}
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-stone-600 transition hover:bg-rose-50 hover:text-rose-800"
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
           >
-            <LogOut className="h-5 w-5 shrink-0" />
+            <LogOut className="h-5 w-5 shrink-0 text-[#FDE68A]/80" />
             Sair da conta
           </button>
         </div>
@@ -129,22 +156,28 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Conteúdo Principal */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topo Mobile / Tablet Retrato */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur-sm lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b-2 border-[#F5B82E] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#D9480F] px-4 py-3 text-white shadow-md lg:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#9A3412] text-amber-100">
-              <Flame className="h-4 w-4" />
+            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border-2 border-[#F5B82E] bg-white p-0.5 shadow-sm">
+              <img
+                src="/logo-divino-frango.jpg"
+                alt="Logo Divino Frango"
+                className="h-full w-full rounded-lg object-cover"
+              />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold text-stone-900">{pageTitle}</p>
-              <p className="text-[11px] font-medium text-stone-500">Frangueira</p>
+              <p className="font-brand truncate text-base font-extrabold leading-tight text-white">
+                {pageTitle}
+              </p>
+              <p className="text-[11px] font-semibold text-[#FDE68A]">Divino Frango · Cabo Frio</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => navigate("/pedidos/novo")}
-            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#9A3412] px-3.5 py-2 text-xs font-bold text-white shadow-sm active:bg-[#7C2D12]"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#F5B82E] px-3.5 py-2 text-xs font-extrabold text-[#23120B] shadow-sm active:scale-95"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 stroke-[2.5]" />
             Novo Pedido
           </button>
         </header>
@@ -152,9 +185,9 @@ export function Layout({ children }: { children: ReactNode }) {
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-center gap-2.5 border-b border-rose-300 bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white sm:text-sm"
+            className="flex items-center gap-2.5 border-b border-rose-300 bg-[#B41E17] px-4 py-2.5 text-xs font-semibold text-white sm:text-sm"
           >
-            <WifiOff className="h-4 w-4 shrink-0" />
+            <WifiOff className="h-4 w-4 shrink-0 text-[#F5B82E]" />
             <span>
               Sem conexão com a internet. Não confirme pedidos nem registre baixas até a conexão voltar; opere manualmente.
             </span>
@@ -170,7 +203,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Bottom Nav Mobile / Tablet Retrato */}
       <nav
         aria-label="Navegação rápida"
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-stone-200 bg-white/95 px-1 pt-1 backdrop-blur-sm lg:hidden"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#F4DFD1] bg-white/95 px-1 pt-1 shadow-[0_-4px_20px_rgba(35,18,11,0.08)] backdrop-blur-md lg:hidden"
       >
         {PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
@@ -181,8 +214,10 @@ export function Layout({ children }: { children: ReactNode }) {
               end={item.end}
               onClick={() => setMoreOpen(false)}
               className={({ isActive }) =>
-                `flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold ${
-                  isActive ? "text-[#9A3412]" : "text-stone-600"
+                `flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
+                  isActive
+                    ? "bg-[#FFF3E6] text-[#C8281E]"
+                    : "text-stone-500 hover:text-stone-800"
                 }`
               }
             >
@@ -194,12 +229,12 @@ export function Layout({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => setMoreOpen((v) => !v)}
-          className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold ${
+          className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
             moreOpen ||
             location.pathname === "/produtos" ||
             location.pathname === "/clientes"
-              ? "text-[#9A3412]"
-              : "text-stone-600"
+              ? "bg-[#FFF3E6] text-[#C8281E]"
+              : "text-stone-500 hover:text-stone-800"
           }`}
         >
           <Menu className="h-5 w-5" />
@@ -210,26 +245,35 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Menu "Mais" Mobile / Tablet */}
       {moreOpen ? (
         <div
-          className="fixed inset-0 z-40 flex items-end bg-stone-950/40 lg:hidden"
+          className="fixed inset-0 z-40 flex items-end bg-[#23120B]/50 backdrop-blur-[2px] lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setMoreOpen(false);
             }
           }}
         >
-          <div className="safe-bottom w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-bold text-stone-900">Mais opções</p>
+          <div className="safe-bottom w-full rounded-t-3xl border-t-4 border-[#F5B82E] bg-white p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/logo-divino-frango.jpg"
+                  alt="Logo Divino Frango"
+                  className="h-9 w-9 rounded-xl border border-[#F5B82E] object-cover"
+                />
+                <p className="font-brand text-base font-extrabold text-[#23120B]">
+                  Divino Frango
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 aria-label="Fechar menu"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-orange-50 hover:text-[#C8281E]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {SECONDARY_NAV.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -238,12 +282,14 @@ export function Layout({ children }: { children: ReactNode }) {
                     to={item.to}
                     onClick={() => setMoreOpen(false)}
                     className={({ isActive }) =>
-                      `flex min-h-12 items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold ${
-                        isActive ? "bg-orange-50 text-[#9A3412]" : "bg-stone-50 text-stone-800"
+                      `flex min-h-12 items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold ${
+                        isActive
+                          ? "bg-[#FFF3E6] text-[#C8281E]"
+                          : "bg-stone-50 text-stone-800 hover:bg-orange-50/60"
                       }`
                     }
                   >
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-5 w-5 text-[#EA580C]" />
                     {item.label}
                   </NavLink>
                 );
@@ -254,7 +300,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   setMoreOpen(false);
                   logout();
                 }}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800"
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-rose-50 px-4 py-3 text-sm font-bold text-[#B41E17]"
               >
                 <LogOut className="h-5 w-5" />
                 Sair da conta da loja

@@ -1,20 +1,20 @@
 {
-  "name": "Frangueira — Operação",
-  "short_name": "Frangueira",
-  "description": "Controle operacional de pedidos, fila de preparação e estoque da Frangueira.",
+  "name": "Divino Frango — Operação",
+  "short_name": "Divino Frango",
+  "description": "Controle operacional de pedidos, fila de preparação e estoque do Divino Frango.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#FAF7F2",
-  "theme_color": "#9A3412",
+  "background_color": "#FFF9F2",
+  "theme_color": "#C8281E",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/logo-divino-frango.jpg",
+      "sizes": "150x150",
+      "type": "image/jpeg",
+      "purpose": "any"
     }
   ]
 }

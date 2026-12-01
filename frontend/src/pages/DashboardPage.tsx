@@ -18,9 +18,9 @@ import { formatBRL } from "../lib/money";
 import type { DashboardResponse, OrderStatus, QueueEntry } from "../types/api";
 
 const OPEN_STATUSES: Array<{ status: OrderStatus; label: string; accent: string }> = [
-  { status: "confirmado", label: "Confirmados", accent: "border-sky-200 bg-sky-50/70" },
-  { status: "em_preparacao", label: "Em preparação", accent: "border-amber-200 bg-amber-50/70" },
-  { status: "pronto", label: "Prontos", accent: "border-emerald-200 bg-emerald-50/70" },
+  { status: "confirmado", label: "Confirmados", accent: "border-sky-200 bg-gradient-to-br from-sky-50 to-white" },
+  { status: "em_preparacao", label: "Em preparação", accent: "border-[#F5B82E]/70 bg-gradient-to-br from-[#FFF9E6] to-white" },
+  { status: "pronto", label: "Prontos", accent: "border-emerald-200 bg-gradient-to-br from-emerald-50 to-white" },
 ];
 
 export function DashboardPage() {
@@ -76,48 +76,61 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">
-            Painel Operacional
-          </h1>
-          <p className="text-sm text-stone-600">
-            {lastUpdated
-              ? `Atualizado às ${lastUpdated.toLocaleTimeString("pt-BR", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                })}`
-              : "Carregando situação da loja..."}
-          </p>
-        </div>
+      {/* Cabeçalho Hero Divino Frango */}
+      <div className="relative overflow-hidden rounded-3xl border border-[#F4DFD1] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#EA580C] p-5 text-white shadow-lg sm:p-6">
+        <div className="pointer-events-none absolute -top-16 -right-16 h-52 w-52 rounded-full bg-[#F5B82E]/25 blur-2xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="hidden h-14 w-14 shrink-0 overflow-hidden rounded-2xl border-2 border-[#F5B82E] bg-white p-0.5 shadow-md sm:block">
+              <img
+                src="/logo-divino-frango.jpg"
+                alt="Logo Divino Frango"
+                className="h-full w-full rounded-xl object-cover"
+              />
+            </div>
+            <div>
+              <h1 className="font-brand text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                Painel Operacional
+              </h1>
+              <p className="mt-0.5 text-sm font-medium text-[#FDE68A]">
+                {lastUpdated
+                  ? `Atualizado às ${lastUpdated.toLocaleTimeString("pt-BR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}`
+                  : "Carregando situação da loja..."}
+              </p>
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadData(true)}
-            disabled={refreshing}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-            Atualizar
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/estoque?acao=abastecer")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-950 hover:bg-amber-100"
-          >
-            <Boxes className="h-4 w-4" />
-            Abastecer Frangueira
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/pedidos/novo")}
-            className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#9A3412] px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-[#7C2D12] sm:inline-flex"
-          >
-            <Plus className="h-4 w-4" />
-            Novo Pedido
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData(true)}
+              disabled={refreshing}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/15 px-4 py-2 text-sm font-bold text-white backdrop-blur-xs transition hover:bg-white/25 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+              Atualizar
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/estoque?acao=abastecer")}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-extrabold text-[#B41E17] shadow-sm transition hover:bg-[#FFF9F2]"
+            >
+              <Boxes className="h-4 w-4 text-[#EA580C]" />
+              Abastecer Frangueira
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/pedidos/novo")}
+              className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#F5B82E] px-4 py-2 text-sm font-extrabold text-[#23120B] shadow-md transition hover:brightness-105 sm:inline-flex"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              Novo Pedido
+            </button>
+          </div>
         </div>
       </div>
 
@@ -126,55 +139,62 @@ export function DashboardPage() {
       {/* Estoque de Frangos */}
       <section aria-labelledby="chicken-stock-heading" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="chicken-stock-heading" className="text-base font-bold text-stone-900">
+          <h2 id="chicken-stock-heading" className="font-brand text-lg font-extrabold text-[#23120B]">
             Controle de Frangos
           </h2>
-          <p className="text-xs text-stone-500">
+          <p className="text-xs font-medium text-stone-600">
             Reservados no ato do pedido e mantidos até a saída/entrega (inclusive quando prontos).
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-2xl border border-sky-200 bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          <div className="df-card rounded-2xl border-t-4 border-t-sky-500 p-4">
             <div className="flex items-center justify-between text-sky-700">
-              <span className="text-xs font-bold uppercase tracking-wider">Congelados</span>
-              <Snowflake className="h-4 w-4" />
+              <span className="text-xs font-extrabold uppercase tracking-wider">Congelados</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                <Snowflake className="h-4 w-4" />
+              </span>
             </div>
-            <p className="tabular-nums mt-2 text-3xl font-extrabold text-stone-900">
+            <p className="tabular-nums mt-2 text-3xl font-extrabold text-[#23120B]">
               {loading ? "—" : frangos.congelados}
             </p>
-            <p className="mt-1 text-xs text-stone-500">No freezer</p>
+            <p className="mt-1 text-xs font-medium text-stone-500">No freezer</p>
           </div>
 
-          <div className="rounded-2xl border border-orange-200 bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between text-[#9A3412]">
-              <span className="text-xs font-bold uppercase tracking-wider">Frangueira</span>
-              <Flame className="h-4 w-4" />
+          <div className="df-card rounded-2xl border-t-4 border-t-[#EA580C] p-4">
+            <div className="flex items-center justify-between text-[#C8281E]">
+              <span className="text-xs font-extrabold uppercase tracking-wider">Frangueira</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#EA580C]">
+                <Flame className="h-4 w-4" />
+              </span>
             </div>
-            <p className="tabular-nums mt-2 text-3xl font-extrabold text-stone-900">
+            <p className="tabular-nums mt-2 text-3xl font-extrabold text-[#23120B]">
               {loading ? "—" : frangos.frangueira}
             </p>
-            <p className="mt-1 text-xs text-stone-500">Físico total na loja</p>
+            <p className="mt-1 text-xs font-medium text-stone-500">Físico total na loja</p>
           </div>
 
-          <div className="rounded-2xl border border-amber-200 bg-white p-4 shadow-xs">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-800">
-              Reservados
-            </span>
-            <p className="tabular-nums mt-2 text-3xl font-extrabold text-stone-900">
+          <div className="df-card rounded-2xl border-t-4 border-t-[#F5B82E] p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#B45309]">
+                Reservados
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full bg-[#F5B82E]" />
+            </div>
+            <p className="tabular-nums mt-2 text-3xl font-extrabold text-[#23120B]">
               {loading ? "—" : frangos.reservados}
             </p>
-            <p className="mt-1 text-xs text-stone-500">Confirmados / prontos na loja</p>
+            <p className="mt-1 text-xs font-medium text-stone-500">Confirmados / prontos na loja</p>
           </div>
 
-          <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/60 p-4 shadow-xs">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+          <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/70 p-4 shadow-sm">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
               Sem reserva
             </span>
             <p className="tabular-nums mt-2 text-3xl font-extrabold text-emerald-950">
               {loading ? "—" : frangos.sem_reserva}
             </p>
-            <p className="mt-1 text-xs font-medium text-emerald-800">
+            <p className="mt-1 text-xs font-bold text-emerald-800">
               Disponível para novos pedidos
             </p>
           </div>
@@ -189,7 +209,7 @@ export function DashboardPage() {
           </h2>
           <Link
             to="/pedidos"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-[#9A3412] hover:underline"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-[#C8281E] hover:underline"
           >
             Ver todos <ArrowRight className="h-4 w-4" />
           </Link>
@@ -221,7 +241,7 @@ export function DashboardPage() {
           </h2>
           <Link
             to="/fila"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-[#9A3412] hover:underline"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-[#C8281E] hover:underline"
           >
             Abrir fila completa <ArrowRight className="h-4 w-4" />
           </Link>
@@ -241,7 +261,7 @@ export function DashboardPage() {
                 <Link
                   key={entry.id}
                   to={`/pedidos/${entry.id}`}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-orange-300 hover:shadow-xs sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-[#F5B82E] hover:shadow-xs sm:flex-row sm:items-center"
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -252,7 +272,7 @@ export function DashboardPage() {
                       <DeliveryBadge type={entry.tipo_entrega} />
                       {entry.cliente_nome ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-stone-800">
-                          <User className="h-3.5 w-3.5 text-[#9A3412]" />
+                          <User className="h-3.5 w-3.5 text-[#C8281E]" />
                           {entry.cliente_nome}
                         </span>
                       ) : null}
@@ -284,7 +304,7 @@ export function DashboardPage() {
                     {entry.valor_total !== undefined ? (
                       <div>
                         <p className="font-semibold text-stone-500">Total</p>
-                        <p className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                        <p className="tabular-nums text-sm font-extrabold text-[#C8281E]">
                           {formatBRL(entry.valor_total)}
                         </p>
                       </div>

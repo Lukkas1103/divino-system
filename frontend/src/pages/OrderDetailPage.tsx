@@ -548,7 +548,7 @@ export function OrderDetailPage() {
                   "Pedido confirmado e estoque reservado."
                 )
               }
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-60"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white shadow-xs hover:brightness-105 disabled:opacity-60"
             >
               {busyAction === "confirm" ? "Confirmando..." : "Confirmar Pedido"}
             </button>
@@ -565,7 +565,7 @@ export function OrderDetailPage() {
                   "Preparação iniciada e pedido marcado como pronto!"
                 )
               }
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-60"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white shadow-xs hover:brightness-105 disabled:opacity-60"
             >
               {busyAction === "prepare" ? "Preparando..." : "Iniciar Preparação (Marcar Pronto)"}
             </button>
@@ -684,7 +684,7 @@ export function OrderDetailPage() {
                     setNewItemObs("");
                     setAddItemOpen(true);
                   }}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-orange-50 px-3.5 text-xs font-bold text-[#9A3412] hover:bg-orange-100"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#FFF3E6] px-3.5 text-xs font-bold text-[#C8281E] hover:bg-orange-100"
                 >
                   <Plus className="h-4 w-4" />
                   Adicionar item
@@ -715,7 +715,7 @@ export function OrderDetailPage() {
                             Unitário: {formatBRL(item.preco_unitario)}
                           </span>
                           {item.observacoes ? (
-                            <span className="rounded-md bg-orange-100 px-2 py-0.5 font-bold text-[#9A3412]">
+                            <span className="rounded-md bg-orange-100 px-2 py-0.5 font-bold text-[#C8281E]">
                               {item.observacoes}
                             </span>
                           ) : null}
@@ -728,7 +728,7 @@ export function OrderDetailPage() {
                             <button
                               type="button"
                               onClick={() => openEditItemModal(item)}
-                              className="inline-flex items-center gap-1 font-bold text-[#9A3412] hover:underline"
+                              className="inline-flex items-center gap-1 font-bold text-[#C8281E] hover:underline"
                             >
                               <Edit3 className="h-3 w-3" />
                               {itemHasCut
@@ -800,7 +800,7 @@ export function OrderDetailPage() {
               </div>
               <div className="flex justify-between text-base font-extrabold text-stone-900">
                 <span>{isDraft ? "Total estimado" : "Valor total"}</span>
-                <span className="tabular-nums text-[#9A3412]">
+                <span className="tabular-nums text-[#C8281E]">
                   {formatBRL(isDraft ? order.valor_estimado : order.valor_total)}
                 </span>
               </div>
@@ -843,7 +843,7 @@ export function OrderDetailPage() {
         <div className="space-y-5 lg:col-span-5">
           <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
             <div className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-[#9A3412]" />
+              <CreditCard className="h-5 w-5 text-[#C8281E]" />
               <h2 className="text-base font-bold text-stone-900">Pagamentos (Pix / Cartão)</h2>
             </div>
 
@@ -868,7 +868,7 @@ export function OrderDetailPage() {
                   </div>
                   <div>
                     <p className="text-[11px] font-semibold uppercase text-stone-500">Restante</p>
-                    <p className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                    <p className="tabular-nums text-sm font-extrabold text-[#C8281E]">
                       {formatBRL(Math.max(0, remainingCents))}
                     </p>
                   </div>
@@ -890,7 +890,7 @@ export function OrderDetailPage() {
                           onClick={() => setPayForma(forma)}
                           className={`min-h-10 rounded-xl border text-sm font-bold ${
                             payForma === forma
-                              ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                              ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                               : "border-stone-300 bg-white text-stone-700"
                           }`}
                         >
@@ -910,7 +910,7 @@ export function OrderDetailPage() {
                         value={payValor}
                         onChange={(e) => setPayValor(e.target.value)}
                         placeholder="0,00"
-                        className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#9A3412]"
+                        className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#C8281E]"
                       />
                     </div>
 
@@ -919,7 +919,7 @@ export function OrderDetailPage() {
                         type="checkbox"
                         checked={payConfirmado}
                         onChange={(e) => setPayConfirmado(e.target.checked)}
-                        className="h-4 w-4 accent-[#9A3412]"
+                        className="h-4 w-4 accent-[#C8281E]"
                       />
                       {order.tipo_entrega === "delivery" && payForma === "cartao"
                         ? "Já pago agora (desmarque para cobrar na maquininha na entrega)"
@@ -929,7 +929,7 @@ export function OrderDetailPage() {
                     <button
                       type="submit"
                       disabled={busyAction === "add-payment"}
-                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#9A3412] px-4 text-sm font-bold text-white hover:bg-[#7C2D12] disabled:opacity-60"
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 text-sm font-bold text-white hover:brightness-105 disabled:opacity-60"
                     >
                       <Check className="h-4 w-4" />
                       {busyAction === "add-payment" ? "Registrando..." : "Registrar pagamento"}
@@ -1154,7 +1154,7 @@ export function OrderDetailPage() {
             <button
               type="submit"
               disabled={busyAction === "edit-order"}
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
             >
               {busyAction === "edit-order" ? "Salvando..." : "Salvar alterações"}
             </button>
@@ -1212,7 +1212,7 @@ export function OrderDetailPage() {
                     onClick={() => setNewItemCut(cutOption)}
                     className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
                       newItemCut === cutOption
-                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                        ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                         : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                     }`}
                   >
@@ -1225,7 +1225,7 @@ export function OrderDetailPage() {
 
           {hasChickenSides(newItemProductId) ? (
             <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
-              <input type="checkbox" checked={newItemSides} onChange={(e) => setNewItemSides(e.target.checked)} className="h-5 w-5 accent-[#9A3412]" />
+              <input type="checkbox" checked={newItemSides} onChange={(e) => setNewItemSides(e.target.checked)} className="h-5 w-5 accent-[#C8281E]" />
               + Batata + Farofa
             </label>
           ) : null}
@@ -1253,7 +1253,7 @@ export function OrderDetailPage() {
             <button
               type="submit"
               disabled={busyAction === "add-item"}
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
             >
               {busyAction === "add-item" ? "Adicionando..." : "Adicionar"}
             </button>
@@ -1287,7 +1287,7 @@ export function OrderDetailPage() {
                         onClick={() => setEditItemCut(cutOption)}
                         className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
                           editItemCut === cutOption
-                            ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                            ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                             : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                         }`}
                       >
@@ -1301,7 +1301,7 @@ export function OrderDetailPage() {
 
             {hasChickenSides(editingItem.produto_id) ? (
               <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
-                <input type="checkbox" checked={editItemSides} onChange={(e) => setEditItemSides(e.target.checked)} className="h-5 w-5 accent-[#9A3412]" />
+                <input type="checkbox" checked={editItemSides} onChange={(e) => setEditItemSides(e.target.checked)} className="h-5 w-5 accent-[#C8281E]" />
                 + Batata + Farofa
               </label>
             ) : null}
@@ -1330,7 +1330,7 @@ export function OrderDetailPage() {
               <button
                 type="submit"
                 disabled={busyAction !== null}
-                className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+                className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
               >
                 Salvar item
               </button>

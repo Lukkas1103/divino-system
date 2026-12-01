@@ -13,9 +13,13 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white/80 px-6 py-12 text-center">
-      {icon ? <div className="mb-3 text-stone-400">{icon}</div> : null}
-      <h3 className="text-base font-bold text-stone-900">{title}</h3>
+    <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#F2CEB8] bg-white/90 px-6 py-12 text-center shadow-2xs">
+      {icon ? (
+        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF3E6] text-[#EA580C]">
+          {icon}
+        </div>
+      ) : null}
+      <h3 className="font-brand text-base font-extrabold text-[#23120B]">{title}</h3>
       <p className="mt-1 max-w-md text-sm text-stone-600">{description}</p>
       {action ? <div className="mt-4">{action}</div> : null}
     </div>

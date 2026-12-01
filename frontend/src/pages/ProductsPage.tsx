@@ -143,7 +143,7 @@ export function ProductsPage() {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9A3412] px-4 py-2 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12]"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-2 text-sm font-bold text-white shadow-xs hover:brightness-105"
         >
           <Plus className="h-4 w-4" />
           Novo Produto
@@ -158,7 +158,7 @@ export function ProductsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar no cardápio..."
-            className="min-h-11 w-full rounded-xl border border-stone-300 bg-white pr-3.5 pl-10 text-sm outline-none focus:border-[#9A3412]"
+            className="min-h-11 w-full rounded-xl border border-stone-300 bg-white pr-3.5 pl-10 text-sm outline-none focus:border-[#C8281E]"
           />
         </div>
         <div className="flex gap-1.5">
@@ -175,7 +175,7 @@ export function ProductsPage() {
               onClick={() => setFilterStatus(tab.value)}
               className={`min-h-10 rounded-full border px-4 text-xs font-bold ${
                 filterStatus === tab.value
-                  ? "border-[#9A3412] bg-[#9A3412] text-white"
+                  ? "border-[#C8281E] bg-gradient-to-r from-[#C8281E] to-[#EA580C] text-white"
                   : "border-stone-300 bg-white text-stone-700"
               }`}
             >
@@ -198,7 +198,7 @@ export function ProductsPage() {
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9A3412] px-4 text-sm font-bold text-white"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 text-sm font-bold text-white"
             >
               <Plus className="h-4 w-4" />
               Cadastrar produto
@@ -229,7 +229,7 @@ export function ProductsPage() {
                     {product.ativo ? "Ativo" : "Inativo"}
                   </span>
                 </div>
-                <p className="tabular-nums text-xl font-extrabold text-[#9A3412]">
+                <p className="tabular-nums text-xl font-extrabold text-[#C8281E]">
                   {formatBRL(product.preco)}
                 </p>
                 <p className="text-xs font-semibold text-stone-500">
@@ -339,7 +339,7 @@ export function ProductsPage() {
               type="checkbox"
               checked={ativo}
               onChange={(e) => setAtivo(e.target.checked)}
-              className="h-4 w-4 accent-[#9A3412]"
+              className="h-4 w-4 accent-[#C8281E]"
             />
             Produto ativo no cardápio
           </label>
@@ -355,7 +355,7 @@ export function ProductsPage() {
             <button
               type="submit"
               disabled={saving}
-              className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+              className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
             >
               {saving ? "Salvando..." : "Salvar"}
             </button>

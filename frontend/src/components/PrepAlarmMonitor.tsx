@@ -185,12 +185,14 @@ export function PrepAlarmMonitor() {
   return (
     <>
       {/* Botão compacto de status/teste do som do alarme */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-2 text-xs shadow-2xs">
-        <div className="flex items-center gap-2 text-stone-700">
-          <Bell className="h-4 w-4 text-[#9A3412]" />
+      <div className="df-card mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
+        <div className="flex items-center gap-2.5 text-[#23120B]">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF3D6] text-[#C8281E]">
+            <Bell className="h-4 w-4" />
+          </span>
           <span className="font-semibold">
             Alarme de preparo:{" "}
-            <strong className={muted ? "text-rose-700" : "text-emerald-700"}>
+            <strong className={muted ? "text-[#B41E17]" : "text-emerald-700"}>
               {muted ? "Silenciado" : "Ativo (toca no horário de preparar)"}
             </strong>
           </span>
@@ -202,16 +204,16 @@ export function PrepAlarmMonitor() {
               setMuted(false);
               playIfoodStyleAlarm();
             }}
-            className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 font-bold text-stone-700 hover:bg-stone-100"
+            className="rounded-xl border border-[#F2CEB8] bg-[#FFF9F2] px-3 py-1.5 font-bold text-[#C8281E] transition hover:bg-[#FFF0DF]"
           >
             Testar som
           </button>
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold ${
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 font-bold transition ${
               muted
-                ? "bg-amber-100 text-amber-900"
+                ? "bg-[#FEF3C7] text-[#92400E]"
                 : "bg-stone-100 text-stone-700 hover:bg-stone-200"
             }`}
           >
@@ -232,7 +234,7 @@ export function PrepAlarmMonitor() {
       {dueOrders.length > 0 ? (
         <div
           role="alert"
-          className="mb-5 animate-pulse rounded-2xl border-2 border-rose-600 bg-rose-600 p-4 text-white shadow-xl"
+          className="mb-5 animate-pulse rounded-3xl border-2 border-[#F5B82E] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#EA580C] p-4 text-white shadow-xl"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/20 pb-3">
             <div className="flex items-center gap-2.5">
@@ -311,7 +313,7 @@ export function PrepAlarmMonitor() {
                   type="button"
                   disabled={busyId === entry.id}
                   onClick={() => void handleStartPrepNow(entry)}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#9A3412] px-3 py-2 text-xs font-extrabold text-white hover:bg-[#7C2D12] disabled:opacity-60"
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-3 py-2 text-xs font-extrabold text-white hover:brightness-105 disabled:opacity-60"
                 >
                   <Flame className="h-4 w-4" />
                   {busyId === entry.id

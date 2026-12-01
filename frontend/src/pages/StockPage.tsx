@@ -222,7 +222,7 @@ export function StockPage() {
           type="button"
           onClick={() => openMovementModal("transferencia")}
           disabled={chickenProducts.length === 0}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-xs hover:bg-[#7C2D12] disabled:opacity-50"
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-3 text-sm font-bold text-white shadow-xs hover:brightness-105 disabled:opacity-50"
         >
           <ArrowRightLeft className="h-4 w-4 shrink-0" />
           Abastecer Frangueira
@@ -270,7 +270,7 @@ export function StockPage() {
             icon={<Boxes className="h-8 w-8" />}
           />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-xs">
+          <div className="overflow-x-auto rounded-2xl border border-[#F4DFD1] bg-white shadow-[0_2px_10px_-3px_rgba(154,42,18,0.06)]">
             <table className="w-full min-w-[560px] border-collapse text-left text-sm">
               <thead className="border-b border-stone-200 bg-stone-50 text-xs font-bold uppercase tracking-wider text-stone-600">
                 <tr>
@@ -329,7 +329,7 @@ export function StockPage() {
                     <span className="font-bold text-stone-900">
                       {productNameMap.get(mov.produto_id) ?? "Produto"}
                     </span>
-                    <span className="tabular-nums text-sm font-extrabold text-[#9A3412]">
+                    <span className="tabular-nums text-sm font-extrabold text-[#C8281E]">
                       {mov.quantidade} un.
                     </span>
                   </div>
@@ -386,7 +386,7 @@ export function StockPage() {
                     onClick={() => setAdjustDirection("entrada")}
                     className={`min-h-10 rounded-xl border text-sm font-bold ${
                       adjustDirection === "entrada"
-                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                        ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                         : "border-stone-300 bg-white text-stone-700"
                     }`}
                   >
@@ -397,7 +397,7 @@ export function StockPage() {
                     onClick={() => setAdjustDirection("saida")}
                     className={`min-h-10 rounded-xl border text-sm font-bold ${
                       adjustDirection === "saida"
-                        ? "border-[#9A3412] bg-orange-50 text-[#9A3412]"
+                        ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
                         : "border-stone-300 bg-white text-stone-700"
                     }`}
                   >
@@ -477,7 +477,7 @@ export function StockPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-11 rounded-xl bg-[#9A3412] px-5 text-sm font-bold text-white"
+                className="min-h-11 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-5 text-sm font-bold text-white"
               >
                 {submitting ? "Salvando..." : "Confirmar movimentação"}
               </button>
