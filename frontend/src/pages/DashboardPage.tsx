@@ -18,9 +18,9 @@ import { formatBRL } from "../lib/money";
 import type { DashboardResponse, OrderStatus, QueueEntry } from "../types/api";
 
 const OPEN_STATUSES: Array<{ status: OrderStatus; label: string; accent: string }> = [
-  { status: "confirmado", label: "Confirmados", accent: "border-sky-200 bg-gradient-to-br from-sky-50 to-white" },
-  { status: "em_preparacao", label: "Em preparação", accent: "border-[#F5B82E]/70 bg-gradient-to-br from-[#FFF9E6] to-white" },
-  { status: "pronto", label: "Prontos", accent: "border-emerald-200 bg-gradient-to-br from-emerald-50 to-white" },
+  { status: "confirmado", label: "Confirmados", accent: "border-sky-300/90 bg-gradient-to-br from-sky-100/90 via-sky-50 to-[#F6F9FC]" },
+  { status: "em_preparacao", label: "Em preparação", accent: "border-[#F5B82E]/90 bg-gradient-to-br from-[#FEF3C7] via-[#FFF9E6] to-[#FCF8EE]" },
+  { status: "pronto", label: "Prontos", accent: "border-emerald-300/90 bg-gradient-to-br from-emerald-100/85 via-emerald-50 to-[#F2FAF6]" },
 ];
 
 export function DashboardPage() {
@@ -148,46 +148,46 @@ export function DashboardPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          <div className="df-card rounded-2xl border-t-4 border-t-sky-500 p-4">
-            <div className="flex items-center justify-between text-sky-700">
+          <div className="rounded-2xl border border-sky-300/90 border-t-4 border-t-sky-500 bg-gradient-to-br from-sky-100/90 via-sky-50 to-[#F5F9FC] p-4 shadow-xs">
+            <div className="flex items-center justify-between text-sky-800">
               <span className="text-xs font-extrabold uppercase tracking-wider">Congelados</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-200/70 text-sky-800">
                 <Snowflake className="h-4 w-4" />
               </span>
             </div>
             <p className="tabular-nums mt-2 text-3xl font-extrabold text-[#23120B]">
               {loading ? "—" : frangos.congelados}
             </p>
-            <p className="mt-1 text-xs font-medium text-stone-500">No freezer</p>
+            <p className="mt-1 text-xs font-semibold text-sky-900/75">No freezer</p>
           </div>
 
-          <div className="df-card rounded-2xl border-t-4 border-t-[#EA580C] p-4">
+          <div className="rounded-2xl border border-orange-300/90 border-t-4 border-t-[#EA580C] bg-gradient-to-br from-[#FFE8D6] via-[#FFF4EB] to-[#FBF5F0] p-4 shadow-xs">
             <div className="flex items-center justify-between text-[#C8281E]">
               <span className="text-xs font-extrabold uppercase tracking-wider">Frangueira</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#EA580C]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFD6B8] text-[#C8281E]">
                 <Flame className="h-4 w-4" />
               </span>
             </div>
             <p className="tabular-nums mt-2 text-3xl font-extrabold text-[#23120B]">
               {loading ? "—" : frangos.frangueira}
             </p>
-            <p className="mt-1 text-xs font-medium text-stone-500">Físico total na loja</p>
+            <p className="mt-1 text-xs font-semibold text-[#9A3412]/80">Físico total na loja</p>
           </div>
 
-          <div className="df-card rounded-2xl border-t-4 border-t-[#F5B82E] p-4">
+          <div className="rounded-2xl border border-[#F5B82E]/90 border-t-4 border-t-[#EAB308] bg-gradient-to-br from-[#FEF3C7] via-[#FFF8DB] to-[#FBF7EB] p-4 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-[#B45309]">
                 Reservados
               </span>
-              <span className="h-2.5 w-2.5 rounded-full bg-[#F5B82E]" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#EAB308]" />
             </div>
             <p className="tabular-nums mt-2 text-3xl font-extrabold text-[#23120B]">
               {loading ? "—" : frangos.reservados}
             </p>
-            <p className="mt-1 text-xs font-medium text-stone-500">Confirmados / prontos na loja</p>
+            <p className="mt-1 text-xs font-semibold text-[#92400E]/80">Confirmados / prontos na loja</p>
           </div>
 
-          <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/70 p-4 shadow-sm">
+          <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-100/90 via-emerald-50 to-[#F1FAF5] p-4 shadow-sm">
             <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
               Sem reserva
             </span>

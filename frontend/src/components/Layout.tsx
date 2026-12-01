@@ -61,7 +61,7 @@ export function Layout({ children }: { children: ReactNode }) {
     : PAGE_TITLES[location.pathname] ?? "Divino Frango";
 
   return (
-    <div className="min-h-dvh bg-white text-[#23120B] lg:flex">
+    <div className="min-h-dvh bg-[#EDEBE8] text-[#23120B] lg:flex">
       {/* Sidebar Desktop / Tablet Paisagem — Identidade Divino Frango */}
       <aside className="df-sidebar hidden text-white shadow-xl lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-68 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#530A07]">
         {/* Marca */}
@@ -154,7 +154,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Conteúdo Principal */}
-      <div className="flex min-w-0 flex-1 flex-col bg-white">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#EDEBE8]">
         {/* Topo Mobile / Tablet Retrato */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b-2 border-[#F5B82E] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#D9480F] px-4 py-3 text-white shadow-md lg:hidden">
           <div className="flex min-w-0 items-center gap-2.5">

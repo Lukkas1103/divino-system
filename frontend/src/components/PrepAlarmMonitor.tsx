@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, BellRing, Flame, Volume2, VolumeX } from "lucide-react";
+import { BellRing, Flame, Volume2, VolumeX } from "lucide-react";
 import { DeliveryBadge } from "./StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
@@ -182,40 +182,34 @@ export function PrepAlarmMonitor() {
     }
   }
 
+  if (dueOrders.length === 0) {
+    return null;
+  }
+
   return (
-    <>
-      {/* Botão compacto de status/teste do som do alarme */}
-      <div className="df-card mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-2.5 text-[#23120B]">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF3D6] text-[#C8281E]">
-            <Bell className="h-4 w-4" />
-          </span>
-          <span className="font-semibold">
-            Alarme de preparo:{" "}
-            <strong className={muted ? "text-[#B41E17]" : "text-emerald-700"}>
-              {muted ? "Silenciado" : "Ativo (toca no horário de preparar)"}
-            </strong>
-          </span>
+    <div
+      role="alert"
+      className="mb-5 animate-pulse rounded-3xl border-2 border-[#F5B82E] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#EA580C] p-4 text-white shadow-xl"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/20 pb-3">
+        <div className="flex items-center gap-2.5">
+          <BellRing className="h-6 w-6 shrink-0 animate-bounce text-amber-200" />
+          <div>
+            <p className="text-base font-extrabold tracking-tight">
+              HORA DE INICIAR A PREPARAÇÃO ({dueOrders.length}{" "}
+              {dueOrders.length === 1 ? "PEDIDO" : "PEDIDOS"})
+            </p>
+            <p className="text-xs text-rose-100">
+              O horário de preparo chegou. Inicie a preparação para parar o alarme.
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setMuted(false);
-              playIfoodStyleAlarm();
-            }}
-            className="rounded-xl border border-[#F2CEB8] bg-[#FFF9F2] px-3 py-1.5 font-bold text-[#C8281E] transition hover:bg-[#FFF0DF]"
-          >
-            Testar som
-          </button>
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 font-bold transition ${
-              muted
-                ? "bg-[#FEF3C7] text-[#92400E]"
-                : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-            }`}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/25"
           >
             {muted ? (
               <>
@@ -227,104 +221,78 @@ export function PrepAlarmMonitor() {
               </>
             )}
           </button>
+          <button
+            type="button"
+            onClick={snoozeAllForTwoMinutes}
+            className="min-h-10 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
+          >
+            Lembrar em 2 min
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/fila")}
+            className="min-h-10 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-[#B41E17] hover:bg-rose-50"
+          >
+            Abrir Fila
+          </button>
         </div>
       </div>
 
-      {/* Alerta estilo iFood quando há pedido na hora de iniciar preparação */}
-      {dueOrders.length > 0 ? (
-        <div
-          role="alert"
-          className="mb-5 animate-pulse rounded-3xl border-2 border-[#F5B82E] bg-gradient-to-r from-[#B41E17] via-[#C8281E] to-[#EA580C] p-4 text-white shadow-xl"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/20 pb-3">
-            <div className="flex items-center gap-2.5">
-              <BellRing className="h-6 w-6 shrink-0 animate-bounce text-amber-200" />
-              <div>
-                <p className="text-base font-extrabold tracking-tight">
-                  HORA DE INICIAR A PREPARAÇÃO ({dueOrders.length}{" "}
-                  {dueOrders.length === 1 ? "PEDIDO" : "PEDIDOS"})
-                </p>
-                <p className="text-xs text-rose-100">
-                  O horário de preparo chegou. Inicie a preparação para parar o alarme.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={snoozeAllForTwoMinutes}
-                className="min-h-10 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
-              >
-                Lembrar em 2 min
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate("/fila")}
-                className="min-h-10 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-rose-700 hover:bg-rose-50"
-              >
-                Abrir Fila
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            {dueOrders.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex flex-col justify-between gap-2.5 rounded-xl bg-white p-3.5 text-stone-900 shadow-sm"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="tabular-nums text-lg font-extrabold text-stone-900">
-                        #{entry.numero}
-                      </span>
-                      <DeliveryBadge type={entry.tipo_entrega} />
-                    </div>
-                    <span className="tabular-nums rounded-md bg-rose-100 px-2 py-0.5 text-xs font-extrabold text-rose-900">
-                      Preparo:{" "}
-                      {entry.horario_previsto_preparacao
-                        ? formatTimeBR(entry.horario_previsto_preparacao)
-                        : "AGORA"}
-                    </span>
-                  </div>
-
-                  <p className="text-sm font-bold text-stone-800">
-                    {entry.cliente_nome || "Cliente não informado"}
-                  </p>
-
-                  {entry.itens && entry.itens.length > 0 ? (
-                    <ul className="text-xs font-semibold text-stone-700">
-                      {entry.itens.map((it) => (
-                        <li key={it.id}>
-                          • {it.quantidade}x {it.produto_nome}
-                          {it.observacoes ? ` (${it.observacoes})` : ""}
-                          {typeof it.com_acompanhamentos === "boolean"
-                            ? ` — ${it.com_acompanhamentos ? "com" : "sem"} batata e farofa`
-                            : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        {dueOrders.map((entry) => (
+          <div
+            key={entry.id}
+            className="flex flex-col justify-between gap-2.5 rounded-xl bg-white p-3.5 text-stone-900 shadow-sm"
+          >
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="tabular-nums text-lg font-extrabold text-stone-900">
+                    #{entry.numero}
+                  </span>
+                  <DeliveryBadge type={entry.tipo_entrega} />
                 </div>
-
-                <button
-                  type="button"
-                  disabled={busyId === entry.id}
-                  onClick={() => void handleStartPrepNow(entry)}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-3 py-2 text-xs font-extrabold text-white hover:brightness-105 disabled:opacity-60"
-                >
-                  <Flame className="h-4 w-4" />
-                  {busyId === entry.id
-                    ? "Iniciando..."
-                    : "Iniciar Preparação Agora"}
-                </button>
+                <span className="tabular-nums rounded-md bg-rose-100 px-2 py-0.5 text-xs font-extrabold text-rose-900">
+                  Preparo:{" "}
+                  {entry.horario_previsto_preparacao
+                    ? formatTimeBR(entry.horario_previsto_preparacao)
+                    : "AGORA"}
+                </span>
               </div>
-            ))}
+
+              <p className="text-sm font-bold text-stone-800">
+                {entry.cliente_nome || "Cliente não informado"}
+              </p>
+
+              {entry.itens && entry.itens.length > 0 ? (
+                <ul className="text-xs font-semibold text-stone-700">
+                  {entry.itens.map((it) => (
+                    <li key={it.id}>
+                      • {it.quantidade}x {it.produto_nome}
+                      {it.observacoes ? ` (${it.observacoes})` : ""}
+                      {typeof it.com_acompanhamentos === "boolean"
+                        ? ` — ${it.com_acompanhamentos ? "com" : "sem"} batata e farofa`
+                        : ""}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              disabled={busyId === entry.id}
+              onClick={() => void handleStartPrepNow(entry)}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-3 py-2 text-xs font-extrabold text-white hover:brightness-105 disabled:opacity-60"
+            >
+              <Flame className="h-4 w-4" />
+              {busyId === entry.id
+                ? "Iniciando..."
+                : "Iniciar Preparação Agora"}
+            </button>
           </div>
-        </div>
-      ) : null}
-    </>
+        ))}
+      </div>
+    </div>
   );
 }
