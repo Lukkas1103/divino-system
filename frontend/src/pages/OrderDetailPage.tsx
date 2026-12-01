@@ -75,6 +75,8 @@ export function OrderDetailPage() {
   const [editHorario, setEditHorario] = useState("");
   const [editObs, setEditObs] = useState("");
   const [editClienteId, setEditClienteId] = useState("");
+  const [editClienteNome, setEditClienteNome] = useState("");
+  const [editClienteTelefone, setEditClienteTelefone] = useState("");
 
   // Adicionar item
   const [addItemOpen, setAddItemOpen] = useState(false);
@@ -143,6 +145,32 @@ export function OrderDetailPage() {
     return subtractCents(order.valor_total, order.valor_pago);
   }, [order]);
 
+  const pendingCardCents = useMemo(() => {
+    if (!order) {
+      return 0;
+    }
+    return order.pagamentos
+      .filter((p) => p.status === "pendente" && p.forma === "cartao")
+      .reduce((acc, p) => acc + subtractCents(p.valor, "0.00"), 0);
+  }, [order]);
+
+  const canDepartDelivery = useMemo(() => {
+    if (!order) {
+      return false;
+    }
+    return remainingCents <= 0 || pendingCardCents >= remainingCents;
+  }, [order, remainingCents, pendingCardCents]);
+
+  const canConcludeOrder = useMemo(() => {
+    if (!order) {
+      return false;
+    }
+    if (order.tipo_entrega === "delivery") {
+      return remainingCents <= 0 || pendingCardCents >= remainingCents;
+    }
+    return remainingCents <= 0;
+  }, [order, remainingCents, pendingCardCents]);
+
   useEffect(() => {
     if (order && order.status !== "rascunho" && remainingCents > 0 && !payValor) {
       setPayValor(centsToDecimalString(remainingCents).replace(".", ","));
@@ -160,8 +188,10 @@ export function OrderDetailPage() {
     setEditHorario(extractTimeHHMM(order.horario_agendado));
     setEditObs(order.observacoes ?? "");
     setEditClienteId(order.cliente_id ?? "");
+    setEditClienteNome(order.cliente_nome ?? customerName ?? "");
+    setEditClienteTelefone(order.cliente_telefone ?? "");
     setEditOpen(true);
-  }, [order]);
+  }, [order, customerName]);
 
   useEffect(() => {
     if (order && searchParams.get("editar") === "1") {
@@ -175,12 +205,20 @@ export function OrderDetailPage() {
     if (!order) {
       return;
     }
+    if (!editClienteNome.trim()) {
+      showToast("Informe o nome do cliente.", "error");
+      return;
+    }
+    if (editEntrega === "delivery" && !editClienteTelefone.trim()) {
+      showToast("Telefone do cliente é obrigatório para pedidos delivery.", "error");
+      return;
+    }
     const taxa = editEntrega === "retirada" ? "0.00" : parseUserMoneyInput(editTaxa);
     if (!taxa) {
       showToast("Informe uma taxa de entrega válida.", "error");
       return;
     }
-    if (editEntrega === "delivery" && order.status !== "rascunho" && !editEndereco.trim()) {
+    if (editEntrega === "delivery" && !editEndereco.trim()) {
       showToast("Informe o endereço de entrega para delivery.", "error");
       return;
     }
@@ -196,6 +234,8 @@ export function OrderDetailPage() {
     try {
       const updated = await api.orders.update(order.id, {
         cliente_id: editClienteId || null,
+        cliente_nome: editClienteNome.trim(),
+        cliente_telefone: editClienteTelefone.trim() || null,
         origem: editOrigem,
         tipo_entrega: editEntrega,
         endereco_entrega: editEntrega === "delivery" ? editEndereco.trim() || null : null,
@@ -547,13 +587,24 @@ export function OrderDetailPage() {
           {order.status === "pronto" && order.tipo_entrega === "delivery" ? (
             <button
               type="button"
-              disabled={busyAction !== null}
-              onClick={() =>
-                void runTransition("depart", api.orders.depart, "Pedido saiu para entrega.")
+              disabled={busyAction !== null || !canDepartDelivery}
+              title={
+                !canDepartDelivery
+                  ? "Registre o pagamento (ou lance Cartão pendente para maquininha na entrega) antes de sair"
+                  : undefined
               }
-              className="min-h-11 rounded-xl bg-indigo-700 px-5 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-60"
+              onClick={() =>
+                void runTransition(
+                  "depart",
+                  api.orders.depart,
+                  "Pedido saiu para entrega e foi marcado como concluído!"
+                )
+              }
+              className="min-h-11 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Saiu para Entrega
+              {canDepartDelivery
+                ? "Saiu para Entrega (Concluir)"
+                : "Saiu p/ Entrega (Falta Pagamento)"}
             </button>
           ) : null}
 
@@ -561,13 +612,18 @@ export function OrderDetailPage() {
           (order.status === "saiu_para_entrega" && order.tipo_entrega === "delivery") ? (
             <button
               type="button"
-              disabled={busyAction !== null}
-              onClick={() =>
-                void runTransition("conclude", api.orders.conclude, "Pedido concluído.")
+              disabled={busyAction !== null || !canConcludeOrder}
+              title={
+                !canConcludeOrder
+                  ? "Registre e confirme o pagamento antes de entregar/concluir o pedido"
+                  : undefined
               }
-              className="min-h-11 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+              onClick={() =>
+                void runTransition("conclude", api.orders.conclude, "Pedido entregue e concluído!")
+              }
+              className="min-h-11 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Concluir Pedido
+              {canConcludeOrder ? "Entregar Pedido (Concluir)" : "Entregar (Falta Pagamento)"}
             </button>
           ) : null}
 
@@ -865,7 +921,9 @@ export function OrderDetailPage() {
                         onChange={(e) => setPayConfirmado(e.target.checked)}
                         className="h-4 w-4 accent-[#9A3412]"
                       />
-                      Pagamento já recebido/confirmado agora
+                      {order.tipo_entrega === "delivery" && payForma === "cartao"
+                        ? "Já pago agora (desmarque para cobrar na maquininha na entrega)"
+                        : "Pagamento já recebido/confirmado agora"}
                     </label>
 
                     <button
@@ -983,21 +1041,59 @@ export function OrderDetailPage() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">Cliente</label>
-            <select
-              value={editClienteId}
-              onChange={(e) => setEditClienteId(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
-            >
-              <option value="">Sem cliente vinculado</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                  {c.telefone ? ` (${c.telefone})` : ""}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-stone-700">
+                Trocar para cliente cadastrado (opcional)
+              </label>
+              <select
+                value={editClienteId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setEditClienteId(nextId);
+                  const found = customers.find((c) => c.id === nextId);
+                  if (found) {
+                    setEditClienteNome(found.nome);
+                    setEditClienteTelefone(found.telefone ?? "");
+                  }
+                }}
+                className="min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs"
+              >
+                <option value="">Manter / cadastrar com os dados abaixo</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                    {c.telefone ? ` (${c.telefone})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Nome do cliente *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editClienteNome}
+                  onChange={(e) => setEditClienteNome(e.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Telefone {editEntrega === "delivery" ? "*" : "(opcional)"}
+                </label>
+                <input
+                  type="tel"
+                  required={editEntrega === "delivery"}
+                  value={editClienteTelefone}
+                  onChange={(e) => setEditClienteTelefone(e.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+            </div>
           </div>
 
           {editEntrega === "delivery" ? (
@@ -1130,7 +1226,7 @@ export function OrderDetailPage() {
           {hasChickenSides(newItemProductId) ? (
             <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
               <input type="checkbox" checked={newItemSides} onChange={(e) => setNewItemSides(e.target.checked)} className="h-5 w-5 accent-[#9A3412]" />
-              Batata + farofa (+ {formatBRL("6.90")})
+              + Batata + Farofa
             </label>
           ) : null}
 
@@ -1206,7 +1302,7 @@ export function OrderDetailPage() {
             {hasChickenSides(editingItem.produto_id) ? (
               <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
                 <input type="checkbox" checked={editItemSides} onChange={(e) => setEditItemSides(e.target.checked)} className="h-5 w-5 accent-[#9A3412]" />
-                Batata + farofa (+ {formatBRL("6.90")})
+                + Batata + Farofa
               </label>
             ) : null}
 

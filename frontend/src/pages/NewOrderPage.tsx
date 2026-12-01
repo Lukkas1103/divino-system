@@ -47,6 +47,8 @@ export function NewOrderPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [clienteId, setClienteId] = useState<string>("");
+  const [clienteNome, setClienteNome] = useState("");
+  const [clienteTelefone, setClienteTelefone] = useState("");
   const [customerFilter, setCustomerFilter] = useState("");
   const [origem, setOrigem] = useState<OrderOrigin>("presencial");
   const [tipoEntrega, setTipoEntrega] = useState<DeliveryType>("retirada");
@@ -238,6 +240,8 @@ export function NewOrderPage() {
       });
       setCustomers((prev) => [created, ...prev]);
       setClienteId(created.id);
+      setClienteNome(created.nome);
+      setClienteTelefone(created.telefone ?? "");
       setNewCustomerName("");
       setNewCustomerPhone("");
       setNewCustomerOpen(false);
@@ -252,8 +256,35 @@ export function NewOrderPage() {
     }
   }
 
+  function handleSelectExistingCustomer(id: string) {
+    setClienteId(id);
+    if (!id) {
+      return;
+    }
+    const found = customers.find((c) => c.id === id);
+    if (found) {
+      setClienteNome(found.nome);
+      setClienteTelefone(found.telefone ?? "");
+    }
+  }
+
   async function submitOrder() {
     setSubmitError(null);
+
+    if (!clienteNome.trim()) {
+      setSubmitError("Informe obrigatoriamente o nome do cliente para criar o pedido.");
+      return;
+    }
+
+    if (tipoEntrega === "delivery" && !clienteTelefone.trim()) {
+      setSubmitError("Informe obrigatoriamente o telefone do cliente para pedidos delivery.");
+      return;
+    }
+
+    if (tipoEntrega === "delivery" && !enderecoEntrega.trim()) {
+      setSubmitError("Informe obrigatoriamente o endereço de entrega para delivery.");
+      return;
+    }
 
     if (cartItems.length === 0) {
       setSubmitError("Adicione pelo menos um item para registrar o pedido.");
@@ -275,11 +306,6 @@ export function NewOrderPage() {
       return;
     }
 
-    if (tipoEntrega === "delivery" && !enderecoEntrega.trim()) {
-      setSubmitError("Informe o endereço de entrega para delivery.");
-      return;
-    }
-
     let scheduledIso: string | null = null;
     if (horarioInput.trim()) {
       scheduledIso = buildTodaySaoPauloISO(horarioInput);
@@ -293,6 +319,8 @@ export function NewOrderPage() {
     try {
       const created = await api.orders.create({
         cliente_id: clienteId || null,
+        cliente_nome: clienteNome.trim(),
+        cliente_telefone: clienteTelefone.trim() || null,
         origem,
         tipo_entrega: tipoEntrega,
         endereco_entrega:
@@ -419,11 +447,11 @@ export function NewOrderPage() {
               </div>
             </div>
 
-            {/* Cliente opcional */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="cliente-select" className="text-sm font-semibold text-stone-800">
-                  Cliente (opcional)
+            {/* Cliente obrigatório */}
+            <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="cliente-nome" className="text-sm font-bold text-stone-900">
+                  Dados do Cliente *
                 </label>
                 <button
                   type="button"
@@ -434,21 +462,60 @@ export function NewOrderPage() {
                   Novo cliente rápido
                 </button>
               </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="cliente-nome"
+                    className="mb-1 block text-xs font-semibold text-stone-700"
+                  >
+                    Nome do cliente *
+                  </label>
+                  <input
+                    id="cliente-nome"
+                    type="text"
+                    required
+                    value={clienteNome}
+                    onChange={(e) => setClienteNome(e.target.value)}
+                    placeholder="Digite o nome do cliente..."
+                    className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="cliente-telefone"
+                    className="mb-1 block text-xs font-semibold text-stone-700"
+                  >
+                    Telefone {tipoEntrega === "delivery" ? "(obrigatório p/ delivery) *" : "(opcional)"}
+                  </label>
+                  <input
+                    id="cliente-telefone"
+                    type="tel"
+                    required={tipoEntrega === "delivery"}
+                    value={clienteTelefone}
+                    onChange={(e) => setClienteTelefone(e.target.value)}
+                    placeholder="(22) 99999-9999"
+                    className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  />
+                </div>
+              </div>
+
               <div className="grid gap-2 sm:grid-cols-2">
                 <input
                   type="text"
                   value={customerFilter}
                   onChange={(e) => setCustomerFilter(e.target.value)}
-                  placeholder="Filtrar cliente por nome ou telefone..."
-                  className="min-h-11 rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
+                  placeholder="Buscar cliente já cadastrado..."
+                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
                 />
                 <select
                   id="cliente-select"
+                  aria-label="Selecionar cliente cadastrado"
                   value={clienteId}
-                  onChange={(e) => setClienteId(e.target.value)}
-                  className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#9A3412]"
+                  onChange={(e) => handleSelectExistingCustomer(e.target.value)}
+                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#9A3412]"
                 >
-                  <option value="">Sem cliente vinculado</option>
+                  <option value="">Ou escolha um cliente cadastrado ({filteredCustomers.length})</option>
                   {filteredCustomers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nome}
@@ -609,7 +676,7 @@ export function NewOrderPage() {
                             {hasChickenSides(product.id) ? (
                               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-stone-700">
                                 <input type="checkbox" checked={withSides} onChange={() => toggleSides(product.id)} className="h-4 w-4 accent-[#9A3412]" />
-                                + batata + farofa
+                                + Batata + Farofa
                               </label>
                             ) : null}
                           </div>

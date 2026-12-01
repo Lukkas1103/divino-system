@@ -277,3 +277,78 @@ def test_confirmed_order_can_add_item_and_reconfirm_reservations(client, monkeyp
     assert response.json()["observacoes"] == "Cortado"
     assert any("confirmar_pedido" in q for q in queries)
 
+
+def test_create_order_requires_customer_name_and_delivery_phone_and_address(client):
+    assert client.post("/pedidos", json={"tipo_entrega": "retirada"}).status_code == 422
+    assert (
+        client.post(
+            "/pedidos",
+            json={
+                "cliente_nome": "Lucas",
+                "tipo_entrega": "delivery",
+                "endereco_entrega": "Rua A, 10",
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/pedidos",
+            json={
+                "cliente_nome": "Lucas",
+                "cliente_telefone": "22999999999",
+                "tipo_entrega": "delivery",
+            },
+        ).status_code
+        == 422
+    )
+
+
+def test_depart_and_conclude_require_payment_except_delivery_card(client, monkeypatch):
+    order_id = uuid4()
+    updated_statuses = []
+
+    def fake_fetch_one(_conn, query, params=()):
+        if "SELECT id, status, tipo_entrega, valor_total FROM public.pedidos" in query:
+            return {
+                "id": order_id,
+                "status": "pronto",
+                "tipo_entrega": "delivery",
+                "valor_total": Decimal("50.00"),
+            }
+        if "LEFT JOIN public.clientes" in query:
+            return {
+                "id": order_id,
+                "numero": 9,
+                "status": updated_statuses[-1] if updated_statuses else "pronto",
+                "tipo_entrega": "delivery",
+                "origem": "whatsapp",
+                "taxa_entrega": Decimal("5.00"),
+                "valor_total": Decimal("50.00"),
+            }
+        raise AssertionError(query)
+
+    monkeypatch.setattr(orders, "fetch_one", fake_fetch_one)
+    monkeypatch.setattr(
+        orders,
+        "update_fields",
+        lambda _conn, _table, _id, values: updated_statuses.append(values["status"]) or {},
+    )
+
+    # Sem pagamento registrado -> bloqueado (409)
+    monkeypatch.setattr(orders, "fetch_all", lambda _conn, _q, _p=(): [])
+    assert client.post(f"/pedidos/{order_id}/sair").status_code == 409
+
+    # Com cartão pendente (maquininha na entrega) -> permitido e já marca como concluido!
+    def fake_fetch_all_with_card(_conn, query, _p=()):
+        if "FROM public.pagamentos" in query:
+            return [{"forma": "cartao", "valor": Decimal("50.00"), "status": "pendente"}]
+        return []
+
+    monkeypatch.setattr(orders, "fetch_all", fake_fetch_all_with_card)
+    res = client.post(f"/pedidos/{order_id}/sair")
+    assert res.status_code == 200
+    assert res.json()["status"] == "concluido"
+    assert updated_statuses == ["concluido"]
+
+

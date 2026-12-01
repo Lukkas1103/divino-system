@@ -34,8 +34,8 @@ function getNextAction(entry: QueueEntry): {
       return { label: "Marcar Pronto", action: api.orders.ready };
     case "pronto":
       return entry.tipo_entrega === "delivery"
-        ? { label: "Saiu para Entrega", action: api.orders.depart }
-        : { label: "Concluir Retirada", action: api.orders.conclude };
+        ? { label: "Saiu para Entrega (Concluir)", action: api.orders.depart }
+        : { label: "Entregar Pedido (Concluir)", action: api.orders.conclude };
     case "saiu_para_entrega":
       return { label: "Concluir Entrega", action: api.orders.conclude };
     default:
@@ -210,9 +210,17 @@ export function QueuePage() {
             const items = entry.itens ?? [];
             const totalStr = entry.valor_total ?? "0.00";
             const paidStr = entry.valor_pago ?? "0.00";
+            const pendingCardStr = entry.valor_cartao_pendente ?? "0.00";
             const feeStr = entry.taxa_entrega ?? "0.00";
             const remainingCents = subtractCents(totalStr, paidStr);
+            const pendingCardCents = subtractCents(pendingCardStr, "0.00");
             const isDelivery = entry.tipo_entrega === "delivery";
+            const hasAllowedCardOnDelivery =
+              isDelivery && pendingCardCents > 0 && pendingCardCents >= remainingCents;
+            const lockedByPayment =
+              (entry.status === "pronto" || entry.status === "saiu_para_entrega") &&
+              remainingCents > 0 &&
+              !hasAllowedCardOnDelivery;
 
             return (
               <article
@@ -396,12 +404,18 @@ export function QueuePage() {
                         </div>
                         <span
                           className={`tabular-nums font-bold ${
-                            remainingCents <= 0 ? "text-emerald-700" : "text-amber-800"
+                            remainingCents <= 0
+                              ? "text-emerald-700"
+                              : hasAllowedCardOnDelivery
+                                ? "text-sky-800"
+                                : "text-amber-800"
                           }`}
                         >
                           {remainingCents <= 0
                             ? `Pago (${formatBRL(paidStr)})`
-                            : `Pago ${formatBRL(paidStr)} · Falta ${formatBRL(remainingCents)}`}
+                            : hasAllowedCardOnDelivery
+                              ? `Cartão na entrega (${formatBRL(pendingCardStr)})`
+                              : `Pago ${formatBRL(paidStr)} · Falta ${formatBRL(remainingCents)}`}
                         </span>
                       </div>
                     ) : null}
@@ -411,6 +425,19 @@ export function QueuePage() {
                         Aguardando janela de 30 min (faltam cerca de {minsToPrep} min para liberar preparo).
                       </p>
                     ) : null}
+
+                    {lockedByPayment ? (
+                      <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-900">
+                        Sem pagamento registrado.{" "}
+                        <Link
+                          to={`/pedidos/${entry.id}`}
+                          className="font-extrabold underline hover:text-rose-950"
+                        >
+                          Registre o pagamento (ou Cartão na entrega)
+                        </Link>{" "}
+                        antes de liberar o pedido.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -418,11 +445,15 @@ export function QueuePage() {
                   {next ? (
                     <button
                       type="button"
-                      disabled={busyId === entry.id || lockedBySchedule}
+                      disabled={busyId === entry.id || lockedBySchedule || lockedByPayment}
                       onClick={() => void handleAdvance(entry)}
                       className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#9A3412] px-4 py-3 text-sm font-bold text-white shadow-xs transition hover:bg-[#7C2D12] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
                     >
-                      {busyId === entry.id ? "Atualizando..." : next.label}
+                      {busyId === entry.id
+                        ? "Atualizando..."
+                        : lockedByPayment
+                          ? `${next.label} (Falta Pagamento)`
+                          : next.label}
                     </button>
                   ) : null}
                 </div>

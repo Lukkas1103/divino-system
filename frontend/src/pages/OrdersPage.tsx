@@ -48,7 +48,6 @@ const STATUS_TABS: Array<{ value: "" | OrderStatus; label: string }> = [
   { value: "confirmado", label: "Confirmados" },
   { value: "em_preparacao", label: "Em preparo" },
   { value: "pronto", label: "Prontos" },
-  { value: "saiu_para_entrega", label: "Em entrega" },
   { value: "concluido", label: "Concluídos" },
   { value: "cancelado", label: "Cancelados" },
 ];
@@ -60,6 +59,7 @@ function isEditableOrder(status: OrderStatus): boolean {
 interface OrderPendency {
   hasPaymentPending: boolean;
   remainingCents: number;
+  pendingCardCents: number;
   waitingPreparation: boolean;
   inKitchenOrReady: boolean;
   isDraft: boolean;
@@ -73,10 +73,16 @@ export function analyzeOrderPendency(order: OrderSummary): OrderPendency {
     order.status === "cancelado"
       ? 0
       : Math.max(0, subtractCents(order.valor_total, order.valor_pago));
+  const pendingCardCents = subtractCents(order.valor_cartao_pendente ?? "0.00", "0.00");
+  const coveredByDeliveryCard =
+    order.tipo_entrega === "delivery" &&
+    pendingCardCents > 0 &&
+    pendingCardCents >= remainingCents;
   const hasPaymentPending =
     order.status !== "cancelado" &&
     order.status !== "rascunho" &&
-    remainingCents > 0;
+    remainingCents > 0 &&
+    !coveredByDeliveryCard;
   const isDraft = order.status === "rascunho";
   const waitingPreparation = order.status === "confirmado";
   const inKitchenOrReady =
@@ -122,6 +128,7 @@ export function analyzeOrderPendency(order: OrderSummary): OrderPendency {
   return {
     hasPaymentPending,
     remainingCents,
+    pendingCardCents,
     waitingPreparation,
     inKitchenOrReady,
     isDraft,
@@ -146,6 +153,7 @@ export function OrdersPage() {
   const [payOrder, setPayOrder] = useState<OrderSummary | null>(null);
   const [payForma, setPayForma] = useState<PaymentMethod>("pix");
   const [payValor, setPayValor] = useState("");
+  const [payConfirmado, setPayConfirmado] = useState(true);
   const [savingPayment, setSavingPayment] = useState(false);
 
   const loadOrders = useCallback(async () => {
@@ -212,6 +220,7 @@ export function OrdersPage() {
   function openQuickPayment(order: OrderSummary, remainingCents: number) {
     setPayOrder(order);
     setPayForma("pix");
+    setPayConfirmado(true);
     setPayValor(centsToDecimalString(remainingCents).replace(".", ","));
   }
 
@@ -230,10 +239,15 @@ export function OrdersPage() {
       await api.payments.create(payOrder.id, {
         forma: payForma,
         valor: decimal,
-        confirmado: true,
+        confirmado: payConfirmado,
       });
       setPayOrder(null);
-      showToast(`Pagamento do pedido #${payOrder.numero} confirmado!`, "success");
+      showToast(
+        payConfirmado
+          ? `Pagamento do pedido #${payOrder.numero} confirmado!`
+          : `Cartão na entrega registrado para o pedido #${payOrder.numero}!`,
+        "success"
+      );
       await loadOrders();
     } catch (err) {
       showToast(
@@ -446,6 +460,11 @@ export function OrdersPage() {
                                 <AlertCircle className="h-3.5 w-3.5 text-amber-700" />
                                 Falta receber {formatBRL(info.remainingCents)}
                               </span>
+                            ) : info.remainingCents > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-900">
+                                <CreditCard className="h-3.5 w-3.5 text-sky-700" />
+                                Cartão na entrega ({formatBRL(info.pendingCardCents)})
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-900">
                                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
@@ -584,12 +603,16 @@ export function OrdersPage() {
                               className={`tabular-nums font-bold ${
                                 info.remainingCents <= 0
                                   ? "text-emerald-700"
-                                  : "text-amber-800"
+                                  : !info.hasPaymentPending
+                                    ? "text-sky-800"
+                                    : "text-amber-800"
                               }`}
                             >
                               {info.remainingCents <= 0
                                 ? `Pago (${formatBRL(order.valor_pago)})`
-                                : `Pago ${formatBRL(order.valor_pago)} · Falta ${formatBRL(info.remainingCents)}`}
+                                : !info.hasPaymentPending
+                                  ? `Cartão na entrega (${formatBRL(info.pendingCardCents)})`
+                                  : `Pago ${formatBRL(order.valor_pago)} · Falta ${formatBRL(info.remainingCents)}`}
                             </span>
                           </div>
                         </div>
@@ -635,10 +658,10 @@ export function OrdersPage() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-stone-900">
-                  Em Entrega, Concluídos e Cancelados ({bottomListOrders.length})
+                  Concluídos e Cancelados ({bottomListOrders.length})
                 </h2>
                 <span className="text-xs text-stone-500">
-                  Pedidos já despachados/finalizados sem pendência financeira
+                  Pedidos já entregues/finalizados sem pendência
                 </span>
               </div>
 
@@ -693,7 +716,7 @@ export function OrdersPage() {
                                     {typeof it.com_acompanhamentos === "boolean" ? (
                                       <span className="ml-1 rounded bg-stone-100 px-1.5 py-0.5 font-semibold text-stone-700">
                                         {it.com_acompanhamentos
-                                          ? "+ batata + farofa"
+                                          ? "+ Batata + Farofa"
                                           : "sem batata/farofa"}
                                       </span>
                                     ) : null}
@@ -808,6 +831,18 @@ export function OrdersPage() {
                 className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#9A3412]"
               />
             </div>
+
+            {payOrder.tipo_entrega === "delivery" && payForma === "cartao" ? (
+              <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs font-semibold text-stone-800">
+                <input
+                  type="checkbox"
+                  checked={payConfirmado}
+                  onChange={(e) => setPayConfirmado(e.target.checked)}
+                  className="h-4 w-4 accent-[#9A3412]"
+                />
+                Já pago agora (desmarque se o motoboy vai cobrar na maquininha na entrega)
+              </label>
+            ) : null}
 
             <div className="flex justify-end gap-2 pt-2">
               <button

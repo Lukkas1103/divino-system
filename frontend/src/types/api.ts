@@ -145,6 +145,7 @@ export interface OrderSummary {
   taxa_entrega: string;
   valor_total: string;
   valor_pago: string;
+  valor_cartao_pendente?: string;
   observacoes: string | null;
   criado_em: string;
   confirmado_em: string | null;
@@ -185,6 +186,8 @@ export interface ItemPatchInput {
 
 export interface OrderCreateInput {
   cliente_id: string | null;
+  cliente_nome?: string | null;
+  cliente_telefone?: string | null;
   origem: OrderOrigin;
   tipo_entrega: DeliveryType;
   endereco_entrega: string | null;
@@ -197,6 +200,8 @@ export interface OrderCreateInput {
 
 export interface OrderPatchInput {
   cliente_id?: string | null;
+  cliente_nome?: string | null;
+  cliente_telefone?: string | null;
   origem?: OrderOrigin;
   tipo_entrega?: DeliveryType;
   endereco_entrega?: string | null;
@@ -231,5 +236,6 @@ export interface QueueEntry {
   taxa_entrega?: string;
   valor_total?: string;
   valor_pago?: string;
+  valor_cartao_pendente?: string;
   itens?: OrderItem[];
 }

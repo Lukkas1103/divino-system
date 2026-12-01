@@ -67,7 +67,7 @@ describe("Operational pages", () => {
     vi.spyOn(api.customers, "list").mockResolvedValueOnce([]);
     const user = userEvent.setup();
     render(<MemoryRouter><ToastProvider><NewOrderPage /></ToastProvider></MemoryRouter>);
-    const sides = await screen.findByLabelText("+ batata + farofa");
+    const sides = await screen.findByLabelText("+ Batata + Farofa");
     expect(sides).toBeChecked();
     expect(screen.getByText("R$ 44,90")).toBeInTheDocument();
     await user.click(sides);

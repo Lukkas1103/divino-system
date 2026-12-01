@@ -122,6 +122,8 @@ class ItemPatch(InputModel):
 
 class OrderCreate(InputModel):
     cliente_id: UUID | None = None
+    cliente_nome: Name | None = None
+    cliente_telefone: str | None = Field(default=None, max_length=40)
     origem: Literal["presencial", "telefone", "whatsapp"] = "presencial"
     tipo_entrega: Literal["retirada", "delivery"] = "retirada"
     endereco_entrega: str | None = None
@@ -141,6 +143,8 @@ class OrderCreate(InputModel):
 
 class OrderPatch(InputModel):
     cliente_id: UUID | None = None
+    cliente_nome: Name | None = None
+    cliente_telefone: str | None = Field(default=None, max_length=40)
     origem: Literal["presencial", "telefone", "whatsapp"] | None = None
     tipo_entrega: Literal["retirada", "delivery"] | None = None
     endereco_entrega: str | None = None

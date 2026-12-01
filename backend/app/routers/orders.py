@@ -109,6 +109,103 @@ def check_delivery_fee(tipo_entrega: str, taxa_entrega: Decimal) -> None:
         raise HTTPException(status_code=422, detail="Retirada não pode ter taxa de entrega")
 
 
+def _resolve_and_validate_customer(
+    conn: Connection,
+    *,
+    cliente_id: UUID | None,
+    cliente_nome: str | None,
+    cliente_telefone: str | None,
+    tipo_entrega: str,
+) -> UUID:
+    clean_name = (cliente_nome or "").strip()
+    clean_phone = (cliente_telefone or "").strip() or None
+
+    if cliente_id is not None:
+        customer = require_row(
+            fetch_one(
+                conn,
+                "SELECT id, nome, telefone FROM public.clientes WHERE id = %s FOR UPDATE",
+                (cliente_id,),
+            ),
+            "Cliente",
+        )
+        updates: dict[str, object] = {}
+        if clean_name and clean_name != customer["nome"]:
+            updates["nome"] = clean_name
+        if clean_phone and clean_phone != (customer.get("telefone") or "").strip():
+            updates["telefone"] = clean_phone
+        if updates:
+            customer = update_fields(conn, "clientes", cliente_id, updates)
+        effective_name = (customer.get("nome") or "").strip()
+        effective_phone = (customer.get("telefone") or "").strip()
+        if not effective_name:
+            raise HTTPException(status_code=422, detail="Informe o nome do cliente para o pedido")
+        if tipo_entrega == "delivery" and not effective_phone:
+            raise HTTPException(
+                status_code=422,
+                detail="Telefone do cliente é obrigatório para pedidos delivery",
+            )
+        return customer["id"]
+
+    if not clean_name:
+        raise HTTPException(status_code=422, detail="Informe o nome do cliente para criar o pedido")
+    if tipo_entrega == "delivery" and not clean_phone:
+        raise HTTPException(
+            status_code=422,
+            detail="Telefone do cliente é obrigatório para pedidos delivery",
+        )
+    created = fetch_one(
+        conn,
+        "INSERT INTO public.clientes (nome, telefone) VALUES (%s, %s) RETURNING id, nome, telefone",
+        (clean_name, clean_phone),
+    )
+    return created["id"]
+
+
+def _ensure_payment_for_transition(conn: Connection, order: dict, target: str) -> None:
+    if target not in ("saiu_para_entrega", "concluido"):
+        return
+    total = Decimal(str(order.get("valor_total") or 0))
+    if total <= 0:
+        return
+    payments = fetch_all(
+        conn,
+        "SELECT forma, valor, status FROM public.pagamentos WHERE pedido_id = %s",
+        (order["id"],),
+    )
+    confirmed_paid = sum(
+        (Decimal(str(p["valor"])) for p in payments if p["status"] == "confirmado"),
+        Decimal(0),
+    )
+    if confirmed_paid >= total:
+        return
+
+    if order["tipo_entrega"] == "delivery":
+        active_with_pending_card = sum(
+            (
+                Decimal(str(p["valor"]))
+                for p in payments
+                if p["status"] == "confirmado"
+                or (p["status"] == "pendente" and p["forma"] == "cartao")
+            ),
+            Decimal(0),
+        )
+        has_pending_card = any(
+            p["status"] == "pendente" and p["forma"] == "cartao" for p in payments
+        )
+        if has_pending_card and active_with_pending_card >= total:
+            return
+        raise HTTPException(
+            status_code=409,
+            detail="Registre o pagamento antes de sair para entrega (para cartão na entrega, lance o pagamento como Cartão)",
+        )
+
+    raise HTTPException(
+        status_code=409,
+        detail="Registre e confirme o pagamento antes de entregar o pedido",
+    )
+
+
 def _insert_order_item(conn: Connection, order_id: UUID, payload: ItemCreate) -> dict:
     product = require_row(
         fetch_one(
@@ -353,7 +450,9 @@ def list_orders(
         conn,
         """SELECT p.*, c.nome AS cliente_nome, c.telefone AS cliente_telefone,
                   COALESCE((SELECT SUM(pg.valor) FROM public.pagamentos pg
-                   WHERE pg.pedido_id = p.id AND pg.status = 'confirmado'), 0) AS valor_pago
+                   WHERE pg.pedido_id = p.id AND pg.status = 'confirmado'), 0) AS valor_pago,
+                  COALESCE((SELECT SUM(pg.valor) FROM public.pagamentos pg
+                   WHERE pg.pedido_id = p.id AND pg.status = 'pendente' AND pg.forma = 'cartao'), 0) AS valor_cartao_pendente
         FROM public.pedidos p
         LEFT JOIN public.clientes c ON c.id = p.cliente_id
         WHERE (%s::text IS NULL OR p.status = %s)
@@ -368,11 +467,18 @@ def list_orders(
 def create_order(payload: OrderCreate, conn: Connection = Depends(get_conn)):
     validate_schedule(payload.horario_agendado)
     check_delivery_fee(payload.tipo_entrega, payload.taxa_entrega)
-    if payload.confirmar:
-        if not payload.itens:
-            raise HTTPException(status_code=422, detail="Adicione ao menos um item ao pedido")
-        if payload.tipo_entrega == "delivery" and not (payload.endereco_entrega or "").strip():
-            raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
+    if payload.tipo_entrega == "delivery" and not (payload.endereco_entrega or "").strip():
+        raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
+    if payload.confirmar and not payload.itens:
+        raise HTTPException(status_code=422, detail="Adicione ao menos um item ao pedido")
+
+    resolved_customer_id = _resolve_and_validate_customer(
+        conn,
+        cliente_id=payload.cliente_id,
+        cliente_nome=payload.cliente_nome,
+        cliente_telefone=payload.cliente_telefone,
+        tipo_entrega=payload.tipo_entrega,
+    )
 
     row = fetch_one(
         conn,
@@ -380,7 +486,7 @@ def create_order(payload: OrderCreate, conn: Connection = Depends(get_conn)):
           (cliente_id, origem, tipo_entrega, endereco_entrega, horario_agendado, taxa_entrega, observacoes)
         VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *""",
         (
-            payload.cliente_id,
+            resolved_customer_id,
             payload.origem,
             payload.tipo_entrega,
             payload.endereco_entrega,
@@ -415,6 +521,8 @@ def patch_order(order_id: UUID, payload: OrderPatch, conn: Connection = Depends(
             detail="Pedidos concluídos ou cancelados não podem ser editados",
         )
     values = payload.model_dump(exclude_unset=True)
+    cliente_nome = values.pop("cliente_nome", None)
+    cliente_telefone = values.pop("cliente_telefone", None)
     for required in ("origem", "tipo_entrega", "taxa_entrega"):
         if required in values and values[required] is None:
             raise HTTPException(status_code=422, detail=f"{required} não pode ser nulo")
@@ -425,10 +533,26 @@ def patch_order(order_id: UUID, payload: OrderPatch, conn: Connection = Depends(
     next_taxa = values.get("taxa_entrega", current["taxa_entrega"])
     next_endereco = values.get("endereco_entrega", current["endereco_entrega"])
     check_delivery_fee(next_entrega, next_taxa)
-    if current["status"] != "rascunho" and next_entrega == "delivery" and not (next_endereco or "").strip():
+    if next_entrega == "delivery" and not (next_endereco or "").strip():
         raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
 
-    update_fields(conn, "pedidos", order_id, values)
+    next_cliente_id = values.get("cliente_id", current.get("cliente_id"))
+    if (
+        "cliente_id" in values
+        or cliente_nome is not None
+        or cliente_telefone is not None
+        or next_entrega == "delivery"
+    ):
+        values["cliente_id"] = _resolve_and_validate_customer(
+            conn,
+            cliente_id=next_cliente_id,
+            cliente_nome=cliente_nome,
+            cliente_telefone=cliente_telefone,
+            tipo_entrega=next_entrega,
+        )
+
+    if values:
+        update_fields(conn, "pedidos", order_id, values)
     if current["status"] != "rascunho":
         _recalculate_order_total(conn, order_id)
     return order_detail(conn, order_id)
@@ -532,8 +656,24 @@ def confirm_order(order_id: UUID, conn: Connection = Depends(get_conn)):
     if order["status"] != "rascunho":
         raise HTTPException(status_code=409, detail="Pedido já saiu do rascunho")
     validate_schedule(order["horario_agendado"])
-    if order["tipo_entrega"] == "delivery" and not (order["endereco_entrega"] or "").strip():
-        raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
+    if not order.get("cliente_id"):
+        raise HTTPException(status_code=422, detail="Informe o cliente do pedido antes de confirmar")
+    if order["tipo_entrega"] == "delivery":
+        if not (order["endereco_entrega"] or "").strip():
+            raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
+        cust = require_row(
+            fetch_one(
+                conn,
+                "SELECT id, nome, telefone FROM public.clientes WHERE id = %s",
+                (order["cliente_id"],),
+            ),
+            "Cliente",
+        )
+        if not (cust.get("telefone") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="Telefone do cliente é obrigatório para pedidos delivery",
+            )
     fetch_one(conn, "SELECT public.confirmar_pedido(%s)", (order_id,))
     return order_detail(conn, order_id)
 
@@ -597,7 +737,7 @@ def transition(conn: Connection, order_id: UUID, target: str) -> dict:
     order = require_row(
         fetch_one(
             conn,
-            "SELECT id, status, tipo_entrega FROM public.pedidos WHERE id = %s FOR UPDATE",
+            "SELECT id, status, tipo_entrega, valor_total FROM public.pedidos WHERE id = %s FOR UPDATE",
             (order_id,),
         ),
         "Pedido",
@@ -605,12 +745,13 @@ def transition(conn: Connection, order_id: UUID, target: str) -> dict:
     allowed = {
         "pronto": order["status"] == "em_preparacao",
         "saiu_para_entrega": order["status"] == "pronto" and order["tipo_entrega"] == "delivery",
-        "concluido": (order["status"] == "pronto" and order["tipo_entrega"] == "retirada")
-        or (order["status"] == "saiu_para_entrega" and order["tipo_entrega"] == "delivery"),
+        "concluido": order["status"] in ("pronto", "saiu_para_entrega"),
     }
     if not allowed[target]:
         raise HTTPException(status_code=409, detail="Transição de status inválida")
-    update_fields(conn, "pedidos", order_id, {"status": target})
+    _ensure_payment_for_transition(conn, order, target)
+    final_status = "concluido" if target == "saiu_para_entrega" else target
+    update_fields(conn, "pedidos", order_id, {"status": final_status})
     return order_detail(conn, order_id)
 
 
@@ -636,7 +777,9 @@ def preparation_queue(conn: Connection = Depends(get_conn)):
         """SELECT f.*, p.origem, p.cliente_id, c.nome AS cliente_nome, c.telefone AS cliente_telefone,
                   p.taxa_entrega, p.valor_total,
                   COALESCE((SELECT SUM(pg.valor) FROM public.pagamentos pg
-                            WHERE pg.pedido_id = p.id AND pg.status = 'confirmado'), 0) AS valor_pago
+                            WHERE pg.pedido_id = p.id AND pg.status = 'confirmado'), 0) AS valor_pago,
+                  COALESCE((SELECT SUM(pg.valor) FROM public.pagamentos pg
+                            WHERE pg.pedido_id = p.id AND pg.status = 'pendente' AND pg.forma = 'cartao'), 0) AS valor_cartao_pendente
         FROM public.fila_preparacao f
         JOIN public.pedidos p ON p.id = f.id
         LEFT JOIN public.clientes c ON c.id = p.cliente_id

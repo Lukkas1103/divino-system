@@ -21,7 +21,6 @@ const OPEN_STATUSES: Array<{ status: OrderStatus; label: string; accent: string 
   { status: "confirmado", label: "Confirmados", accent: "border-sky-200 bg-sky-50/70" },
   { status: "em_preparacao", label: "Em preparação", accent: "border-amber-200 bg-amber-50/70" },
   { status: "pronto", label: "Prontos", accent: "border-emerald-200 bg-emerald-50/70" },
-  { status: "saiu_para_entrega", label: "Saiu p/ entrega", accent: "border-indigo-200 bg-indigo-50/70" },
 ];
 
 export function DashboardPage() {
@@ -195,7 +194,7 @@ export function DashboardPage() {
             Ver todos <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-3 gap-3">
           {OPEN_STATUSES.map((item) => (
             <button
               key={item.status}
