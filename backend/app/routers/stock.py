@@ -1,12 +1,14 @@
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.common import as_json, require_row
+from app.common import SAO_PAULO, as_json, require_row
 from app.db import Connection, fetch_all, fetch_one, get_conn
 from app.schemas import MovementCreate, Place, StockZeroIn
 
 router = APIRouter(prefix="/estoque", tags=["estoque"])
+MAX_HISTORY_DAYS = 14
 
 
 @router.get("")
@@ -51,15 +53,28 @@ def list_stock(
 @router.get("/movimentacoes")
 def list_movements(
     produto_id: UUID | None = None,
+    data: date | None = None,
     limit: int = Query(100, ge=1, le=200),
     conn: Connection = Depends(get_conn),
 ):
+    today = datetime.now(SAO_PAULO).date()
+    min_date = today - timedelta(days=MAX_HISTORY_DAYS)
+    target_date = data or today
+    if target_date > today or target_date < min_date:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Histórico disponível apenas para hoje e os {MAX_HISTORY_DAYS} dias anteriores",
+        )
+    start_dt = datetime(target_date.year, target_date.month, target_date.day, tzinfo=SAO_PAULO)
+    end_dt = start_dt + timedelta(days=1)
     rows = fetch_all(
         conn,
         """SELECT * FROM public.movimentacoes_estoque
         WHERE (%s::uuid IS NULL OR produto_id = %s)
+          AND criado_em >= %s
+          AND criado_em < %s
         ORDER BY criado_em DESC, id DESC LIMIT %s""",
-        (produto_id, produto_id, limit),
+        (produto_id, produto_id, start_dt, end_dt, limit),
     )
     return as_json(rows)
 

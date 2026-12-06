@@ -400,4 +400,36 @@ def test_zero_stock_clears_available_units_and_preserves_reserved(client, monkey
     ]
 
 
+def test_stock_movements_defaults_to_today_and_limits_to_14_days(client, monkeypatch):
+    today = datetime.now(SAO_PAULO).date()
+    captured = []
+
+    def fake_fetch_all(_conn, _query, params=()):
+        captured.append(params)
+        return []
+
+    monkeypatch.setattr(stock, "fetch_all", fake_fetch_all)
+
+    # Padrão: dia atual
+    res_today = client.get("/estoque/movimentacoes")
+    assert res_today.status_code == 200
+    assert captured[-1][2].date() == today
+    assert captured[-1][3].date() == today + timedelta(days=1)
+
+    # 14 dias atrás: permitido
+    day_14 = today - timedelta(days=14)
+    res_14 = client.get(f"/estoque/movimentacoes?data={day_14.isoformat()}")
+    assert res_14.status_code == 200
+    assert captured[-1][2].date() == day_14
+
+    # 15 dias atrás: rejeitado (422)
+    day_15 = today - timedelta(days=15)
+    assert client.get(f"/estoque/movimentacoes?data={day_15.isoformat()}").status_code == 422
+
+    # Data futura: rejeitado (422)
+    tomorrow = today + timedelta(days=1)
+    assert client.get(f"/estoque/movimentacoes?data={tomorrow.isoformat()}").status_code == 422
+
+
+
 

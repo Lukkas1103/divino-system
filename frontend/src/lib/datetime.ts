@@ -108,3 +108,24 @@ export function minutesUntil(iso: string | null | undefined, now = Date.now()): 
   }
   return Math.round((target - now) / 60000);
 }
+
+/**
+ * Retorna a data YYYY-MM-DD em America/Sao_Paulo deslocada por `offsetDays` (0 = hoje, -1 = ontem, etc.).
+ */
+export function getSaoPauloDateString(offsetDays = 0, referenceDate = new Date()): string {
+  const parts = getPartsInSaoPaulo(referenceDate);
+  const utcBase = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + offsetDays);
+  const shifted = new Date(utcBase);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatDateOnlyBR(yyyyMmDd: string): string {
+  const match = yyyyMmDd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return yyyyMmDd;
+  }
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}

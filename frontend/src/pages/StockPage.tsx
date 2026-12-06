@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   ArrowRightLeft,
   Boxes,
+  Calendar,
   MinusCircle,
   PlusCircle,
   RefreshCw,
@@ -18,7 +19,11 @@ import {
 } from "../components/StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
-import { formatDateTimeBR } from "../lib/datetime";
+import {
+  formatDateOnlyBR,
+  formatDateTimeBR,
+  getSaoPauloDateString,
+} from "../lib/datetime";
 import type { Place, Product, StockAvailability, StockMovement } from "../types/api";
 
 type ActionKind = "transferencia" | "entrada" | "saida" | "ajuste";
@@ -59,12 +64,16 @@ export function StockPage() {
   const [zeroMotivo, setZeroMotivo] = useState("Fechamento do dia / Zerar estoque");
   const [zeroing, setZeroing] = useState(false);
 
-  const loadStock = useCallback(async () => {
+  const todayDate = useMemo(() => getSaoPauloDateString(0), []);
+  const minHistoryDate = useMemo(() => getSaoPauloDateString(-14), []);
+  const [historyDate, setHistoryDate] = useState<string>(() => getSaoPauloDateString(0));
+
+  const loadStock = useCallback(async (targetDate = historyDate) => {
     setLoading(true);
     try {
       const [stockData, movData, prodData] = await Promise.all([
         api.stock.list(),
-        api.stock.movements(undefined, 50),
+        api.stock.movements(undefined, 100, targetDate),
         api.products.list(),
       ]);
       const activeProductIds = new Set(prodData.filter((p) => p.ativo).map((p) => p.id));
@@ -77,11 +86,11 @@ export function StockPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [historyDate]);
 
   useEffect(() => {
-    void loadStock();
-  }, [loadStock]);
+    void loadStock(historyDate);
+  }, [loadStock, historyDate]);
 
   const controlledProducts = useMemo(
     () => products.filter((p) => p.ativo && p.tipo_estoque !== "sem_controle"),
@@ -395,10 +404,56 @@ export function StockPage() {
 
       {/* Histórico */}
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-stone-900">Histórico Recente</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-stone-900">
+              {historyDate === todayDate
+                ? "Histórico de Hoje"
+                : `Histórico de ${formatDateOnlyBR(historyDate)}`}
+            </h2>
+            <p className="text-xs text-stone-500">
+              Exibe apenas o dia selecionado (hoje ou até 14 dias anteriores).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="stock-history-date"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700"
+            >
+              <Calendar className="h-4 w-4 text-[#C8281E]" />
+              <span>Dia:</span>
+              <input
+                id="stock-history-date"
+                type="date"
+                min={minHistoryDate}
+                max={todayDate}
+                value={historyDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val && val >= minHistoryDate && val <= todayDate) {
+                    setHistoryDate(val);
+                  }
+                }}
+                className="tabular-nums bg-transparent font-bold text-stone-900 outline-none"
+              />
+            </label>
+            {historyDate !== todayDate ? (
+              <button
+                type="button"
+                onClick={() => setHistoryDate(todayDate)}
+                className="min-h-9 rounded-xl border border-[#F5B82E] bg-[#FFF3E6] px-3 text-xs font-bold text-[#C8281E] hover:bg-orange-100"
+              >
+                Voltar para hoje
+              </button>
+            ) : null}
+          </div>
+        </div>
         {movements.length === 0 ? (
           <p className="rounded-2xl border border-stone-200 bg-white p-4 text-sm text-stone-500">
-            Nenhuma movimentação registrada.
+            {historyDate === todayDate
+              ? "Nenhuma movimentação registrada hoje."
+              : `Nenhuma movimentação registrada em ${formatDateOnlyBR(historyDate)}.`}
           </p>
         ) : (
           <div className="space-y-2">

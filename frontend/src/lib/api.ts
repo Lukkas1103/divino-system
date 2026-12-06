@@ -271,9 +271,9 @@ export const api = {
           local: filters?.local,
         })}`
       ),
-    movements: (produto_id?: string, limit = 100) =>
+    movements: (produto_id?: string, limit = 100, data?: string) =>
       apiRequest<StockMovement[]>(
-        `/estoque/movimentacoes${buildQuery({ produto_id, limit })}`
+        `/estoque/movimentacoes${buildQuery({ produto_id, data, limit })}`
       ),
     move: (input: MovementCreateInput) =>
       apiRequest<StockMovement>("/estoque/movimentacoes", {
