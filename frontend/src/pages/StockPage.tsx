@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Boxes,
   Calendar,
+  Flame,
   MinusCircle,
   PlusCircle,
   RefreshCw,
@@ -63,6 +65,7 @@ export function StockPage() {
   const [zeroTarget, setZeroTarget] = useState<StockAvailability | null>(null);
   const [zeroMotivo, setZeroMotivo] = useState("Fechamento do dia / Zerar estoque");
   const [zeroing, setZeroing] = useState(false);
+  const [quickRestocking, setQuickRestocking] = useState(false);
 
   const todayDate = useMemo(() => getSaoPauloDateString(0), []);
   const minHistoryDate = useMemo(() => getSaoPauloDateString(-14), []);
@@ -110,7 +113,7 @@ export function StockPage() {
       const places = allowedPlacesForProduct(first);
       setPlace(places[0] ?? "geral");
       setAdjustDirection("entrada");
-      setQuantity("1");
+      setQuantity(kind === "transferencia" ? "4" : "1");
       setMotivo("");
       setModalKind(kind);
     },
@@ -209,6 +212,53 @@ export function StockPage() {
     [stock]
   );
 
+  const chickenTotals = useMemo(() => {
+    let congelados = 0;
+    let frangueira = 0;
+    let semReserva = 0;
+    let hasRows = false;
+    for (const row of stock) {
+      if (row.tipo_estoque !== "frango") {
+        continue;
+      }
+      hasRows = true;
+      if (row.local === "congelado") {
+        congelados += row.quantidade_fisica;
+      } else if (row.local === "frangueira") {
+        frangueira += row.quantidade_fisica;
+        semReserva += row.sem_reserva;
+      }
+    }
+    return { congelados, frangueira, semReserva, hasRows };
+  }, [stock]);
+
+  async function handleQuickSkewerRestock() {
+    const primaryChicken = chickenProducts[0];
+    if (!primaryChicken || quickRestocking) {
+      return;
+    }
+    setQuickRestocking(true);
+    try {
+      await api.stock.move({
+        produto_id: primaryChicken.id,
+        origem: "congelado",
+        destino: "frangueira",
+        quantidade: 4,
+        tipo: "transferencia",
+        motivo: "Abastecimento rápido (+1 espeto / 4 frangos)",
+      });
+      showToast("Frangueira abastecida com +4 frangos (1 espeto)!", "success");
+      await loadStock();
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Não foi possível abastecer +4 frangos.",
+        "error"
+      );
+    } finally {
+      setQuickRestocking(false);
+    }
+  }
+
   function openZeroModal(row: StockAvailability | null) {
     setZeroTarget(row);
     setZeroMotivo("Fechamento do dia / Zerar estoque");
@@ -288,13 +338,58 @@ export function StockPage() {
         </button>
       </div>
 
-      {/* Ações rápidas */}
+      {/* Alerta de estoque baixo (≤ 15 na frangueira e 0 congelados) */}
+      {!loading &&
+      chickenTotals.hasRows &&
+      chickenTotals.frangueira <= 15 &&
+      chickenTotals.congelados === 0 ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-extrabold">Atenção: Estoque de frangos baixo!</p>
+              <p className="text-xs font-semibold text-amber-900/90">
+                Restam apenas <strong>{chickenTotals.frangueira}</strong> frango(s) na frangueira (
+                {chickenTotals.semReserva} sem reserva) e <strong>0 congelados</strong> no freezer.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => openMovementModal("entrada")}
+            className="min-h-10 rounded-xl bg-amber-700 px-3.5 text-xs font-extrabold text-white hover:bg-amber-800"
+          >
+            Lançar entrada
+          </button>
+        </div>
+      ) : null}
+
+      {/* Ações rápidas do dia a dia */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+        <button
+          type="button"
+          onClick={() => void handleQuickSkewerRestock()}
+          disabled={
+            chickenProducts.length === 0 || quickRestocking || chickenTotals.congelados < 4
+          }
+          title={
+            chickenTotals.congelados < 4
+              ? "Necessário ao menos 4 frangos congelados no freezer"
+              : "Transferir 4 frangos (1 espeto) do freezer para a frangueira"
+          }
+          className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-3 text-sm font-extrabold text-white shadow-xs transition hover:brightness-105 disabled:opacity-50 lg:col-span-1"
+        >
+          <Flame className="h-4 w-4 shrink-0" />
+          {quickRestocking ? "Abastecendo..." : "+4 Frangueira (1 espeto)"}
+        </button>
         <button
           type="button"
           onClick={() => openMovementModal("transferencia")}
           disabled={chickenProducts.length === 0}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-3 text-sm font-bold text-white shadow-xs hover:brightness-105 disabled:opacity-50"
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#F5B82E] bg-[#FFF3E6] px-4 py-3 text-sm font-bold text-[#C8281E] shadow-2xs hover:bg-orange-100 disabled:opacity-50"
         >
           <ArrowRightLeft className="h-4 w-4 shrink-0" />
           Abastecer Frangueira
@@ -325,15 +420,6 @@ export function StockPage() {
         >
           <SlidersHorizontal className="h-4 w-4 shrink-0" />
           Ajuste / Correção
-        </button>
-        <button
-          type="button"
-          onClick={() => openZeroModal(null)}
-          disabled={loading || !hasAvailableToZero}
-          className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-rose-400 bg-rose-600 px-4 py-3 text-sm font-extrabold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50 lg:col-span-1"
-        >
-          <Trash2 className="h-4 w-4 shrink-0" />
-          Zerar Estoque
         </button>
       </div>
 
@@ -400,6 +486,27 @@ export function StockPage() {
             </table>
           </div>
         )}
+      </section>
+
+      {/* Área discreta de fechamento / zeramento */}
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-3">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-wider text-stone-600">
+            Fechamento do Dia
+          </p>
+          <p className="text-xs text-stone-500">
+            Zera saldos livres no fim do expediente (reservas de pedidos ativos permanecem protegidas).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openZeroModal(null)}
+          disabled={loading || !hasAvailableToZero}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Zerar Estoque Livre
+        </button>
       </section>
 
       {/* Histórico */}
@@ -575,6 +682,29 @@ export function StockPage() {
               <label htmlFor="mov-qtd" className="mb-1 block text-xs font-semibold text-stone-700">
                 Quantidade
               </label>
+              {modalKind === "transferencia" ? (
+                <div className="mb-2 grid grid-cols-4 gap-2">
+                  {[
+                    { qty: 4, label: "+4 (1 esp.)" },
+                    { qty: 8, label: "+8 (2 esp.)" },
+                    { qty: 12, label: "+12 (3 esp.)" },
+                    { qty: 16, label: "+16 (4 esp.)" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.qty}
+                      type="button"
+                      onClick={() => setQuantity(String(opt.qty))}
+                      className={`min-h-10 rounded-xl border px-2 text-xs font-extrabold transition ${
+                        quantity === String(opt.qty)
+                          ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <input
                 id="mov-qtd"
                 type="number"

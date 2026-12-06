@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Boxes,
@@ -14,6 +14,9 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { api } from "../lib/api";
+import { onOrdersUpdated } from "../lib/events";
+import type { DashboardBadges } from "../types/api";
 import { PrepAlarmMonitor } from "./PrepAlarmMonitor";
 
 const PRIMARY_NAV: Array<{
@@ -53,6 +56,42 @@ export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [badges, setBadges] = useState<DashboardBadges>({ fila: 0, pendencias_pagamento: 0 });
+
+  const loadBadges = useCallback(async () => {
+    try {
+      const dash = await api.dashboard();
+      if (dash.badges) {
+        setBadges(dash.badges);
+      }
+    } catch {
+      // Silencioso em background
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBadges();
+    const timer = window.setInterval(() => {
+      void loadBadges();
+    }, 25000);
+    const unsubscribe = onOrdersUpdated(() => {
+      void loadBadges();
+    });
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+    };
+  }, [loadBadges]);
+
+  function getBadgeCount(to: string): number {
+    if (to === "/fila") {
+      return badges.fila;
+    }
+    if (to === "/pedidos") {
+      return badges.pendencias_pagamento;
+    }
+    return 0;
+  }
 
   const pageTitle = location.pathname.startsWith("/pedidos/")
     ? location.pathname === "/pedidos/novo"
@@ -115,16 +154,32 @@ export function Layout({ children }: { children: ReactNode }) {
                   }`
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    <Icon
-                      className={`h-5 w-5 shrink-0 transition ${
-                        isActive ? "text-[#EA580C]" : "text-[#FDE68A]/85 group-hover:text-[#F5B82E]"
-                      }`}
-                    />
-                    <span>{item.label === "Fila" ? "Fila de Preparação" : item.label}</span>
-                  </>
-                )}
+                {({ isActive }) => {
+                  const badgeCount = getBadgeCount(item.to);
+                  return (
+                    <>
+                      <Icon
+                        className={`h-5 w-5 shrink-0 transition ${
+                          isActive ? "text-[#EA580C]" : "text-[#FDE68A]/85 group-hover:text-[#F5B82E]"
+                        }`}
+                      />
+                      <span className="flex-1">
+                        {item.label === "Fila" ? "Fila de Preparação" : item.label}
+                      </span>
+                      {badgeCount > 0 ? (
+                        <span
+                          className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                            isActive
+                              ? "bg-[#C8281E] text-white"
+                              : "bg-[#F5B82E] text-[#23120B]"
+                          }`}
+                        >
+                          {badgeCount}
+                        </span>
+                      ) : null}
+                    </>
+                  );
+                }}
               </NavLink>
             );
           })}
@@ -207,6 +262,7 @@ export function Layout({ children }: { children: ReactNode }) {
       >
         {PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
+          const badgeCount = getBadgeCount(item.to);
           return (
             <NavLink
               key={item.to}
@@ -214,14 +270,21 @@ export function Layout({ children }: { children: ReactNode }) {
               end={item.end}
               onClick={() => setMoreOpen(false)}
               className={({ isActive }) =>
-                `flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
+                `relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
                   isActive
                     ? "bg-[#FFF3E6] text-[#C8281E]"
                     : "text-stone-500 hover:text-stone-800"
                 }`
               }
             >
-              <Icon className="h-5 w-5" />
+              <span className="relative">
+                <Icon className="h-5 w-5" />
+                {badgeCount > 0 ? (
+                  <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C8281E] px-1 text-[10px] font-extrabold text-white">
+                    {badgeCount}
+                  </span>
+                ) : null}
+              </span>
               <span>{item.label}</span>
             </NavLink>
           );

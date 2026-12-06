@@ -12,7 +12,19 @@ router = APIRouter(prefix="/clientes", tags=["clientes"])
 @router.get("")
 def list_customers(limit: int = Query(100, ge=1, le=200), conn: Connection = Depends(get_conn)):
     rows = fetch_all(
-        conn, "SELECT * FROM public.clientes ORDER BY criado_em DESC LIMIT %s", (limit,)
+        conn,
+        """SELECT c.*,
+                  (SELECT p.endereco_entrega
+                   FROM public.pedidos p
+                   WHERE p.cliente_id = c.id
+                     AND p.endereco_entrega IS NOT NULL
+                     AND btrim(p.endereco_entrega) <> ''
+                   ORDER BY p.criado_em DESC
+                   LIMIT 1) AS ultimo_endereco
+        FROM public.clientes c
+        ORDER BY c.criado_em DESC
+        LIMIT %s""",
+        (limit,),
     )
     return as_json(rows)
 

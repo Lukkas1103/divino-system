@@ -1,10 +1,11 @@
 from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from app.common import as_json, require_row, update_fields, validate_schedule
+from app.common import SAO_PAULO, as_json, require_row, update_fields, validate_schedule
 from app.db import Connection, fetch_all, fetch_one, get_conn
 from app.schemas import ItemCreate, ItemPatch, OrderCreate, OrderPatch, OrderStatus
 
@@ -443,24 +444,88 @@ def _mutate_order_items(
 @router.get("")
 def list_orders(
     status: OrderStatus | None = None,
+    data: date | None = None,
     limit: int = Query(100, ge=1, le=200),
     conn: Connection = Depends(get_conn),
 ):
+    start_dt: datetime | None = None
+    end_dt: datetime | None = None
+    if data is not None:
+        start_dt = datetime(data.year, data.month, data.day, tzinfo=SAO_PAULO)
+        end_dt = start_dt + timedelta(days=1)
+
     rows = fetch_all(
         conn,
         """SELECT p.*, c.nome AS cliente_nome, c.telefone AS cliente_telefone,
                   COALESCE((SELECT SUM(pg.valor) FROM public.pagamentos pg
                    WHERE pg.pedido_id = p.id AND pg.status = 'confirmado'), 0) AS valor_pago,
                   COALESCE((SELECT SUM(pg.valor) FROM public.pagamentos pg
-                   WHERE pg.pedido_id = p.id AND pg.status = 'pendente' AND pg.forma = 'cartao'), 0) AS valor_cartao_pendente
+                   WHERE pg.pedido_id = p.id AND pg.status = 'pendente' AND pg.forma = 'cartao'), 0) AS valor_cartao_pendente,
+                  (SELECT pg.id FROM public.pagamentos pg
+                   WHERE pg.pedido_id = p.id AND pg.status = 'pendente' AND pg.forma = 'cartao'
+                   ORDER BY pg.criado_em ASC, pg.id ASC LIMIT 1) AS cartao_pendente_id
         FROM public.pedidos p
         LEFT JOIN public.clientes c ON c.id = p.cliente_id
         WHERE (%s::text IS NULL OR p.status = %s)
+          AND (%s::timestamptz IS NULL OR (p.criado_em >= %s AND p.criado_em < %s))
         ORDER BY p.criado_em DESC, p.numero DESC LIMIT %s""",
-        (status, status, limit),
+        (status, status, start_dt, start_dt, end_dt, limit),
     )
     _attach_orders_items(conn, rows)
     return as_json(rows)
+
+
+@router.get("/resumo-dia")
+def daily_summary(
+    data: date | None = None,
+    conn: Connection = Depends(get_conn),
+):
+    target_date = data or datetime.now(SAO_PAULO).date()
+    start_dt = datetime(target_date.year, target_date.month, target_date.day, tzinfo=SAO_PAULO)
+    end_dt = start_dt + timedelta(days=1)
+
+    summary = fetch_one(
+        conn,
+        """WITH pedidos_dia AS (
+            SELECT id, valor_total
+            FROM public.pedidos
+            WHERE status NOT IN ('rascunho', 'cancelado')
+              AND criado_em >= %s
+              AND criado_em < %s
+        ),
+        pagamentos_dia AS (
+            SELECT
+                COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'confirmado' AND pg.forma = 'pix'), 0) AS total_pix_confirmado,
+                COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'confirmado' AND pg.forma = 'cartao'), 0) AS total_cartao_confirmado,
+                COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'pendente' AND pg.forma = 'cartao'), 0) AS total_cartao_pendente
+            FROM public.pagamentos pg
+            JOIN pedidos_dia pd ON pd.id = pg.pedido_id
+        ),
+        frangos_dia AS (
+            SELECT COALESCE(SUM(i.quantidade), 0)::bigint AS frangos_vendidos
+            FROM public.itens_pedido i
+            JOIN pedidos_dia pd ON pd.id = i.pedido_id
+            JOIN public.produtos pr ON pr.id = i.produto_id
+            WHERE pr.tipo_estoque = 'frango'
+        )
+        SELECT
+            (SELECT count(*)::bigint FROM pedidos_dia) AS total_pedidos,
+            COALESCE((SELECT SUM(valor_total) FROM pedidos_dia), 0) AS total_vendido,
+            pg.total_pix_confirmado,
+            pg.total_cartao_confirmado,
+            pg.total_cartao_pendente,
+            GREATEST(
+                COALESCE((SELECT SUM(valor_total) FROM pedidos_dia), 0)
+                - pg.total_pix_confirmado
+                - pg.total_cartao_confirmado,
+                0
+            ) AS total_a_receber,
+            fr.frangos_vendidos
+        FROM pagamentos_dia pg
+        CROSS JOIN frangos_dia fr""",
+        (start_dt, end_dt),
+    )
+    return as_json({"data": target_date.isoformat(), **summary})
 
 
 @router.post("", status_code=201)
@@ -471,6 +536,11 @@ def create_order(payload: OrderCreate, conn: Connection = Depends(get_conn)):
         raise HTTPException(status_code=422, detail="Endereço obrigatório para entrega")
     if payload.confirmar and not payload.itens:
         raise HTTPException(status_code=422, detail="Adicione ao menos um item ao pedido")
+    if payload.pagamento_inicial is not None and not payload.confirmar:
+        raise HTTPException(
+            status_code=422,
+            detail="Pagamento inicial só pode ser registrado ao confirmar o pedido",
+        )
 
     resolved_customer_id = _resolve_and_validate_customer(
         conn,
@@ -500,6 +570,26 @@ def create_order(payload: OrderCreate, conn: Connection = Depends(get_conn)):
             _insert_order_item(conn, row["id"], item)
     if payload.confirmar:
         fetch_one(conn, "SELECT public.confirmar_pedido(%s)", (row["id"],))
+        if payload.pagamento_inicial is not None:
+            confirmed_order = fetch_one(
+                conn,
+                "SELECT valor_total FROM public.pedidos WHERE id = %s",
+                (row["id"],),
+            )
+            order_total = Decimal(str(confirmed_order["valor_total"] or 0))
+            if order_total > 0:
+                fetch_one(
+                    conn,
+                    """INSERT INTO public.pagamentos (pedido_id, forma, valor, status, pago_em)
+                    VALUES (%s, %s, %s, %s, CASE WHEN %s THEN now() ELSE NULL END) RETURNING id""",
+                    (
+                        row["id"],
+                        payload.pagamento_inicial.forma,
+                        order_total,
+                        "confirmado" if payload.pagamento_inicial.confirmado else "pendente",
+                        payload.pagamento_inicial.confirmado,
+                    ),
+                )
         return order_detail(conn, row["id"])
     return as_json(row)
 

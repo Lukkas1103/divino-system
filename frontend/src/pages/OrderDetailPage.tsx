@@ -6,6 +6,7 @@ import {
   Check,
   CreditCard,
   Edit3,
+  MessageCircle,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import {
   formatDateTimeBR,
   formatTimeBR,
 } from "../lib/datetime";
+import { notifyOrdersUpdated } from "../lib/events";
 import {
   centsToDecimalString,
   formatBRL,
@@ -43,6 +45,7 @@ import {
   parseUserMoneyInput,
   subtractCents,
 } from "../lib/money";
+import { buildWhatsAppUrl } from "../lib/whatsapp";
 import type {
   Customer,
   DeliveryType,
@@ -397,6 +400,7 @@ export function OrderDetailPage() {
     try {
       const updated = await fn(order.id);
       setOrder(updated);
+      notifyOrdersUpdated();
       if (updated.aviso_pagamento) {
         showToast(updated.aviso_pagamento, "warning");
       } else {
@@ -428,6 +432,7 @@ export function OrderDetailPage() {
         confirmado: payConfirmado,
       });
       setPayValor("");
+      notifyOrdersUpdated();
       await loadOrder();
       showToast("Pagamento registrado.", "success");
     } catch (err) {
@@ -444,6 +449,7 @@ export function OrderDetailPage() {
     setBusyAction(`pay-${paymentId}`);
     try {
       await api.payments.update(paymentId, { status });
+      notifyOrdersUpdated();
       await loadOrder();
       showToast("Status do pagamento atualizado.", "success");
     } catch (err) {
@@ -504,7 +510,23 @@ export function OrderDetailPage() {
                 <>
                   {" "}
                   · Cliente: <strong>{customerName}</strong>
-                  {order.cliente_telefone ? ` (${order.cliente_telefone})` : ""}
+                  {order.cliente_telefone ? (
+                    <>
+                      {" "}
+                      ({order.cliente_telefone})
+                      {buildWhatsAppUrl(order.cliente_telefone) ? (
+                        <a
+                          href={buildWhatsAppUrl(order.cliente_telefone) ?? "#"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900 hover:bg-emerald-200"
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          WhatsApp
+                        </a>
+                      ) : null}
+                    </>
+                  ) : null}
                 </>
               ) : (
                 " · Sem cliente vinculado"

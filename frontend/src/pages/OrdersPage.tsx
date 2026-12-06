@@ -3,16 +3,20 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   Bike,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardList,
   Clock,
   CreditCard,
   Edit3,
+  Flame,
   MapPin,
+  MessageCircle,
   Phone,
   Plus,
   RefreshCw,
+  Search,
   Store,
   User,
   UtensilsCrossed,
@@ -27,7 +31,13 @@ import {
 } from "../components/StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
-import { formatDateTimeBR, formatTimeBR } from "../lib/datetime";
+import {
+  formatDateOnlyBR,
+  formatDateTimeBR,
+  formatTimeBR,
+  getSaoPauloDateString,
+} from "../lib/datetime";
+import { notifyOrdersUpdated } from "../lib/events";
 import {
   centsToDecimalString,
   formatBRL,
@@ -35,7 +45,9 @@ import {
   parseUserMoneyInput,
   subtractCents,
 } from "../lib/money";
+import { buildWhatsAppUrl } from "../lib/whatsapp";
 import type {
+  DailySummary,
   DeliveryType,
   OrderStatus,
   OrderSummary,
@@ -58,6 +70,7 @@ function isEditableOrder(status: OrderStatus): boolean {
 
 interface OrderPendency {
   hasPaymentPending: boolean;
+  hasPendingDeliveryCard: boolean;
   remainingCents: number;
   pendingCardCents: number;
   waitingPreparation: boolean;
@@ -74,10 +87,14 @@ export function analyzeOrderPendency(order: OrderSummary): OrderPendency {
       ? 0
       : Math.max(0, subtractCents(order.valor_total, order.valor_pago));
   const pendingCardCents = subtractCents(order.valor_cartao_pendente ?? "0.00", "0.00");
-  const coveredByDeliveryCard =
+  const hasPendingDeliveryCard =
+    order.status !== "cancelado" &&
+    order.status !== "rascunho" &&
     order.tipo_entrega === "delivery" &&
     pendingCardCents > 0 &&
-    pendingCardCents >= remainingCents;
+    remainingCents > 0;
+  const coveredByDeliveryCard =
+    hasPendingDeliveryCard && pendingCardCents >= remainingCents;
   const hasPaymentPending =
     order.status !== "cancelado" &&
     order.status !== "rascunho" &&
@@ -112,21 +129,26 @@ export function analyzeOrderPendency(order: OrderSummary): OrderPendency {
   if (hasPaymentPending) {
     reasons.push(`Falta pagamento (${formatBRL(remainingCents)})`);
   }
+  if (hasPendingDeliveryCard) {
+    reasons.push(`Aguardando retorno da maquininha (${formatBRL(pendingCardCents)})`);
+  }
   if (missingAddress) {
     reasons.push("Falta endereço de entrega");
   }
 
   // Fica em card quadrado no topo se ainda está na loja (rascunho, confirmado, em_preparacao, pronto)
-  // OU se já saiu/concluiu mas ainda falta acertar pagamento ou endereço.
+  // OU se já saiu/concluiu mas ainda falta acertar pagamento, confirmar maquininha ou endereço.
   const needsTopCard =
     isDraft ||
     waitingPreparation ||
     inKitchenOrReady ||
     hasPaymentPending ||
+    hasPendingDeliveryCard ||
     missingAddress;
 
   return {
     hasPaymentPending,
+    hasPendingDeliveryCard,
     remainingCents,
     pendingCardCents,
     waitingPreparation,
@@ -143,11 +165,17 @@ export function OrdersPage() {
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeStatus = (searchParams.get("status") as OrderStatus | null) ?? "";
+  const todayDate = useMemo(() => getSaoPauloDateString(0), []);
+  const yesterdayDate = useMemo(() => getSaoPauloDateString(-1), []);
+  const [dateFilter, setDateFilter] = useState<string>(() => getSaoPauloDateString(0));
+  const [searchQuery, setSearchQuery] = useState("");
   const [deliveryFilter, setDeliveryFilter] = useState<"all" | DeliveryType>("all");
 
   const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [dailySummary, setDailySummary] = useState<DailySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingCardOrderId, setConfirmingCardOrderId] = useState<string | null>(null);
 
   // Modal rápido de pagamento direto na tela de Pedidos
   const [payOrder, setPayOrder] = useState<OrderSummary | null>(null);
@@ -159,8 +187,14 @@ export function OrdersPage() {
   const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.orders.list(activeStatus || undefined, 100);
+      const targetDay = dateFilter === "all" ? undefined : dateFilter;
+      const summaryDay = dateFilter === "all" ? todayDate : dateFilter;
+      const [data, summary] = await Promise.all([
+        api.orders.list(activeStatus || undefined, 100, targetDay),
+        api.orders.dailySummary(summaryDay),
+      ]);
       setOrders(data);
+      setDailySummary(summary);
       setError(null);
     } catch (err) {
       setError(
@@ -169,7 +203,7 @@ export function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeStatus]);
+  }, [activeStatus, dateFilter, todayDate]);
 
   useEffect(() => {
     void loadOrders();
@@ -189,11 +223,24 @@ export function OrdersPage() {
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
-    if (deliveryFilter === "all") {
-      return orders;
-    }
-    return orders.filter((o) => o.tipo_entrega === deliveryFilter);
-  }, [orders, deliveryFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    const digits = q.replace(/\D/g, "");
+    return orders.filter((o) => {
+      if (deliveryFilter !== "all" && o.tipo_entrega !== deliveryFilter) {
+        return false;
+      }
+      if (!q) {
+        return true;
+      }
+      const numMatch = String(o.numero).includes(q.replace(/^#/, ""));
+      const nameMatch = (o.cliente_nome ?? "").toLowerCase().includes(q);
+      const phoneMatch =
+        (o.cliente_telefone ?? "").toLowerCase().includes(q) ||
+        (digits.length >= 3 && (o.cliente_telefone ?? "").replace(/\D/g, "").includes(digits));
+      const addrMatch = (o.endereco_entrega ?? "").toLowerCase().includes(q);
+      return numMatch || nameMatch || phoneMatch || addrMatch;
+    });
+  }, [orders, deliveryFilter, searchQuery]);
 
   const { topCardOrders, bottomListOrders } = useMemo(() => {
     const top: Array<{ order: OrderSummary; info: OrderPendency }> = [];
@@ -242,6 +289,7 @@ export function OrdersPage() {
         confirmado: payConfirmado,
       });
       setPayOrder(null);
+      notifyOrdersUpdated();
       showToast(
         payConfirmado
           ? `Pagamento do pedido #${payOrder.numero} confirmado!`
@@ -256,6 +304,26 @@ export function OrdersPage() {
       );
     } finally {
       setSavingPayment(false);
+    }
+  }
+
+  async function handleConfirmCardOnDelivery(order: OrderSummary) {
+    if (!order.cartao_pendente_id || confirmingCardOrderId) {
+      return;
+    }
+    setConfirmingCardOrderId(order.id);
+    try {
+      await api.payments.update(order.cartao_pendente_id, { status: "confirmado" });
+      notifyOrdersUpdated();
+      showToast(`Maquininha do pedido #${order.numero} confirmada no caixa!`, "success");
+      await loadOrders();
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Erro ao confirmar maquininha.",
+        "error"
+      );
+    } finally {
+      setConfirmingCardOrderId(null);
     }
   }
 
@@ -288,6 +356,139 @@ export function OrdersPage() {
             <Plus className="h-4 w-4" />
             Novo Pedido
           </button>
+        </div>
+      </div>
+
+      {/* Resumo / Fechamento do Dia */}
+      {dailySummary ? (
+        <section
+          aria-label="Resumo financeiro do dia"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          <div className="rounded-2xl border border-[#F4DFD1] bg-white p-4 shadow-2xs">
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+              Vendido ({dateFilter === "all" || dateFilter === todayDate ? "Hoje" : formatDateOnlyBR(dateFilter)})
+            </p>
+            <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-[#23120B]">
+              {formatBRL(dailySummary.total_vendido)}
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-stone-600">
+              <span>{dailySummary.total_pedidos} pedido(s)</span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5 text-[#C8281E]">
+                <Flame className="h-3.5 w-3.5" />
+                {dailySummary.frangos_vendidos} frango(s)
+              </span>
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-2xs">
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+              Recebido PIX
+            </p>
+            <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-emerald-950">
+              {formatBRL(dailySummary.total_pix_confirmado)}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-emerald-800/80">Confirmado em conta</p>
+          </div>
+
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-2xs">
+            <p className="text-xs font-bold uppercase tracking-wider text-sky-800">
+              Recebido Cartão
+            </p>
+            <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-sky-950">
+              {formatBRL(dailySummary.total_cartao_confirmado)}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-sky-800/80">Maquininha confirmada</p>
+          </div>
+
+          <div
+            className={`rounded-2xl border p-4 shadow-2xs ${
+              subtractCents(dailySummary.total_a_receber, "0.00") > 0
+                ? "border-amber-300 bg-amber-50/80"
+                : "border-stone-200 bg-white"
+            }`}
+          >
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-900">
+              A Receber / Maquininha
+            </p>
+            <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-amber-950">
+              {formatBRL(dailySummary.total_a_receber)}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-amber-900/85">
+              {subtractCents(dailySummary.total_cartao_pendente, "0.00") > 0
+                ? `Na maquininha: ${formatBRL(dailySummary.total_cartao_pendente)}`
+                : "Sem maquininha na rua"}
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Filtro de Data + Busca rápida */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F4DFD1] bg-white p-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDateFilter(todayDate)}
+            className={`min-h-9 rounded-xl border px-3 text-xs font-bold transition ${
+              dateFilter === todayDate
+                ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+            }`}
+          >
+            Hoje
+          </button>
+          <button
+            type="button"
+            onClick={() => setDateFilter(yesterdayDate)}
+            className={`min-h-9 rounded-xl border px-3 text-xs font-bold transition ${
+              dateFilter === yesterdayDate
+                ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+            }`}
+          >
+            Ontem
+          </button>
+          <button
+            type="button"
+            onClick={() => setDateFilter("all")}
+            className={`min-h-9 rounded-xl border px-3 text-xs font-bold transition ${
+              dateFilter === "all"
+                ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+            }`}
+          >
+            Todos
+          </button>
+          <label
+            htmlFor="orders-date-filter"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700"
+          >
+            <Calendar className="h-3.5 w-3.5 text-[#C8281E]" />
+            <input
+              id="orders-date-filter"
+              type="date"
+              max={todayDate}
+              value={dateFilter === "all" ? "" : dateFilter}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setDateFilter(e.target.value);
+                }
+              }}
+              className="tabular-nums bg-transparent font-bold text-stone-900 outline-none"
+            />
+          </label>
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar #número, cliente ou telefone..."
+            className="min-h-10 w-full rounded-xl border border-stone-300 bg-white pr-3 pl-9 text-sm outline-none focus:border-[#C8281E]"
+          />
         </div>
       </div>
 
@@ -494,10 +695,24 @@ export function OrdersPage() {
                               <span>{order.cliente_nome || "Cliente não informado"}</span>
                             </div>
                             {order.cliente_telefone ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
-                                <Phone className="h-3.5 w-3.5" />
-                                {order.cliente_telefone}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
+                                  <Phone className="h-3.5 w-3.5" />
+                                  {order.cliente_telefone}
+                                </span>
+                                {buildWhatsAppUrl(order.cliente_telefone) ? (
+                                  <a
+                                    href={buildWhatsAppUrl(order.cliente_telefone) ?? "#"}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Abrir conversa no WhatsApp"
+                                    className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900 transition hover:bg-emerald-200"
+                                  >
+                                    <MessageCircle className="h-3 w-3" />
+                                    WhatsApp
+                                  </a>
+                                ) : null}
+                              </div>
                             ) : null}
                           </div>
 
@@ -620,6 +835,19 @@ export function OrdersPage() {
 
                       {/* Botões de ação focados em Atendimento e Caixa */}
                       <div className="flex flex-wrap items-center gap-2 px-5 pb-5">
+                        {info.hasPendingDeliveryCard && order.cartao_pendente_id ? (
+                          <button
+                            type="button"
+                            disabled={confirmingCardOrderId === order.id}
+                            onClick={() => void handleConfirmCardOnDelivery(order)}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-sky-800 disabled:opacity-60 sm:text-sm"
+                          >
+                            <Check className="h-4 w-4" />
+                            {confirmingCardOrderId === order.id
+                              ? "Confirmando..."
+                              : `Confirmar Maquininha (${formatBRL(info.pendingCardCents)})`}
+                          </button>
+                        ) : null}
                         {info.hasPaymentPending ? (
                           <button
                             type="button"

@@ -5,6 +5,7 @@ import { DeliveryBadge } from "./StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
 import { formatTimeBR } from "../lib/datetime";
+import { notifyOrdersUpdated, onOrdersUpdated } from "../lib/events";
 import type { QueueEntry } from "../types/api";
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -133,7 +134,13 @@ export function PrepAlarmMonitor() {
     const pollTimer = window.setInterval(() => {
       void checkQueueForAlarms();
     }, 15000);
-    return () => window.clearInterval(pollTimer);
+    const unsubscribe = onOrdersUpdated(() => {
+      void checkQueueForAlarms();
+    });
+    return () => {
+      window.clearInterval(pollTimer);
+      unsubscribe();
+    };
   }, [checkQueueForAlarms]);
 
   // Enquanto houver pedido confirmado no horário de iniciar preparação e não estiver silenciado, toca a cada 3,2s
@@ -169,6 +176,7 @@ export function PrepAlarmMonitor() {
         "success"
       );
       setDueOrders((prev) => prev.filter((item) => item.id !== entry.id));
+      notifyOrdersUpdated();
       void checkQueueForAlarms();
     } catch (err) {
       showToast(

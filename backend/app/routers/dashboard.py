@@ -31,4 +31,18 @@ def operational_dashboard(conn: Connection = Depends(get_conn)):
         FROM public.disponibilidade_estoque d
         WHERE d.tipo_estoque = 'frango'""",
     )
-    return as_json({"pedidos_abertos": statuses, "frangos": chicken})
+    badges = fetch_one(
+        conn,
+        """SELECT
+               (SELECT count(*)::bigint FROM public.fila_preparacao) AS fila,
+               (SELECT count(*)::bigint
+                FROM public.pedidos p
+                WHERE p.status NOT IN ('rascunho', 'cancelado')
+                  AND p.valor_total > COALESCE(
+                      (SELECT SUM(pg.valor)
+                       FROM public.pagamentos pg
+                       WHERE pg.pedido_id = p.id AND pg.status = 'confirmado'),
+                      0
+                  )) AS pendencias_pagamento""",
+    )
+    return as_json({"pedidos_abertos": statuses, "frangos": chicken, "badges": badges})

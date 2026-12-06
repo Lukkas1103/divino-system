@@ -129,3 +129,12 @@ export function formatDateOnlyBR(yyyyMmDd: string): string {
   }
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
+
+/**
+ * Retorna HH:MM em America/Sao_Paulo somando `addMinutes` a partir de `referenceDate`.
+ */
+export function getSaoPauloTimePlusMinutes(addMinutes: number, referenceDate = new Date()): string {
+  const target = new Date(referenceDate.getTime() + addMinutes * 60000);
+  const parts = getPartsInSaoPaulo(target);
+  return `${parts.hour}:${parts.minute}`;
+}

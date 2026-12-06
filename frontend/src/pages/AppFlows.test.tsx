@@ -17,6 +17,7 @@ import {
   parseChickenObservation,
 } from "../lib/chickenCut";
 import { isOrderDueForPrep } from "../components/PrepAlarmMonitor";
+import { buildJumaDeliveryCopy, buildWhatsAppUrl } from "../lib/whatsapp";
 
 const mockLogin = vi.fn();
 
@@ -304,6 +305,61 @@ describe("Operational pages", () => {
         valor_pago: "0.00",
       }).needsTopCard
     ).toBe(false);
+
+    // Concluído com Cartão na entrega (maquininha) ainda pendente -> fica no topo até confirmar!
+    const pendingCardDelivery = analyzeOrderPendency({
+      ...baseOrder,
+      status: "concluido",
+      valor_pago: "0.00",
+      valor_cartao_pendente: "50.00",
+    });
+    expect(pendingCardDelivery.hasPendingDeliveryCard).toBe(true);
+    expect(pendingCardDelivery.needsTopCard).toBe(true);
+  });
+
+  it("builds WhatsApp links and Juma delivery copy text", () => {
+    expect(buildWhatsAppUrl("(22) 99999-1234")).toBe("https://wa.me/5522999991234");
+    expect(buildWhatsAppUrl("5522999991234")).toBe("https://wa.me/5522999991234");
+    expect(buildWhatsAppUrl("123")).toBeNull();
+
+    const copy = buildJumaDeliveryCopy({
+      id: "ord-9",
+      numero: 42,
+      cliente_nome: "Maria",
+      cliente_telefone: "(22) 98888-7777",
+      tipo_entrega: "delivery",
+      status: "pronto",
+      horario_agendado: null,
+      horario_previsto_preparacao: null,
+      endereco_entrega: "Rua das Dunas, 100",
+      observacoes: "Portão azul",
+      valor_total: "54.90",
+      valor_pago: "0.00",
+      valor_cartao_pendente: "54.90",
+    });
+    expect(copy).toContain("Pedido #42");
+    expect(copy).toContain("LEVAR MAQUININHA");
+    expect(copy).toContain("Rua das Dunas, 100");
+  });
+
+  it("shows low-stock alert on DashboardPage when frangueira <= 15 and congelados === 0", async () => {
+    vi.spyOn(api, "dashboard").mockResolvedValueOnce({
+      pedidos_abertos: [],
+      frangos: { congelados: 0, frangueira: 12, reservados: 2, sem_reserva: 10 },
+    });
+    vi.spyOn(api, "queue").mockResolvedValueOnce([]);
+
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <DashboardPage />
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText(/Estoque de frangos baixo!/i)).toBeInTheDocument()
+    );
   });
 
   it("renders full order details (customer, items, cut, delivery fee, total) on QueuePage", async () => {

@@ -126,6 +126,11 @@ class ItemPatch(InputModel):
     com_acompanhamentos: bool | None = None
 
 
+class InitialPaymentCreate(InputModel):
+    forma: Literal["pix", "cartao"]
+    confirmado: bool = False
+
+
 class OrderCreate(InputModel):
     cliente_id: UUID | None = None
     cliente_nome: Name | None = None
@@ -138,6 +143,7 @@ class OrderCreate(InputModel):
     observacoes: str | None = None
     itens: list[ItemCreate] | None = None
     confirmar: bool = False
+    pagamento_inicial: InitialPaymentCreate | None = None
 
     @field_validator("horario_agendado")
     @classmethod

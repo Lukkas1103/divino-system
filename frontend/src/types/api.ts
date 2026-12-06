@@ -43,9 +43,15 @@ export interface ChickenSummary {
   sem_reserva: number;
 }
 
+export interface DashboardBadges {
+  fila: number;
+  pendencias_pagamento: number;
+}
+
 export interface DashboardResponse {
   pedidos_abertos: DashboardStatusCount[];
   frangos: ChickenSummary;
+  badges?: DashboardBadges;
 }
 
 export interface Product {
@@ -123,6 +129,7 @@ export interface Customer {
   nome: string;
   telefone: string | null;
   criado_em: string;
+  ultimo_endereco?: string | null;
 }
 
 export interface CustomerInput {
@@ -158,6 +165,7 @@ export interface OrderSummary {
   valor_total: string;
   valor_pago: string;
   valor_cartao_pendente?: string;
+  cartao_pendente_id?: string | null;
   observacoes: string | null;
   criado_em: string;
   confirmado_em: string | null;
@@ -196,6 +204,11 @@ export interface ItemPatchInput {
   com_acompanhamentos?: boolean;
 }
 
+export interface InitialPaymentInput {
+  forma: PaymentMethod;
+  confirmado: boolean;
+}
+
 export interface OrderCreateInput {
   cliente_id: string | null;
   cliente_nome?: string | null;
@@ -208,6 +221,18 @@ export interface OrderCreateInput {
   observacoes: string | null;
   itens?: ItemCreateInput[];
   confirmar?: boolean;
+  pagamento_inicial?: InitialPaymentInput | null;
+}
+
+export interface DailySummary {
+  data: string;
+  total_pedidos: number;
+  total_vendido: string;
+  total_pix_confirmado: string;
+  total_cartao_confirmado: string;
+  total_cartao_pendente: string;
+  total_a_receber: string;
+  frangos_vendidos: number;
 }
 
 export interface OrderPatchInput {

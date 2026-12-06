@@ -1,27 +1,43 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Bike,
+  Check,
   Clock,
+  Copy,
+  CreditCard,
   Edit3,
   Flame,
   MapPin,
+  MessageCircle,
   Phone,
   RefreshCw,
   Store,
   User,
   UtensilsCrossed,
 } from "lucide-react";
+import { Modal } from "../components/Modal";
 import { EmptyState, ErrorBanner } from "../components/States";
 import {
   getOriginLabel,
+  getPaymentMethodLabel,
   OrderStatusBadge,
 } from "../components/StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
+import { parseChickenObservation } from "../lib/chickenCut";
+import { hasChickenSides } from "../lib/chickenSides";
 import { formatTimeBR, minutesUntil } from "../lib/datetime";
-import { formatBRL, multiplyDecimalString, subtractCents } from "../lib/money";
-import type { DeliveryType, QueueEntry } from "../types/api";
+import { notifyOrdersUpdated, onOrdersUpdated } from "../lib/events";
+import {
+  centsToDecimalString,
+  formatBRL,
+  multiplyDecimalString,
+  parseUserMoneyInput,
+  subtractCents,
+} from "../lib/money";
+import { buildJumaDeliveryCopy, buildWhatsAppUrl } from "../lib/whatsapp";
+import type { DeliveryType, PaymentMethod, QueueEntry } from "../types/api";
 
 function getNextAction(entry: QueueEntry): {
   label: string;
@@ -52,6 +68,13 @@ export function QueuePage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Modal rápido de pagamento direto na Fila
+  const [payEntry, setPayEntry] = useState<QueueEntry | null>(null);
+  const [payForma, setPayForma] = useState<PaymentMethod>("pix");
+  const [payValor, setPayValor] = useState("");
+  const [payConfirmado, setPayConfirmado] = useState(true);
+  const [savingPayment, setSavingPayment] = useState(false);
+
   const loadQueue = useCallback(async (manual = false) => {
     if (manual) {
       setRefreshing(true);
@@ -75,8 +98,38 @@ export function QueuePage() {
     const timer = window.setInterval(() => {
       void loadQueue(false);
     }, 20000);
-    return () => window.clearInterval(timer);
+    const unsubscribe = onOrdersUpdated(() => {
+      void loadQueue(false);
+    });
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+    };
   }, [loadQueue]);
+
+  const chickenSummary = useMemo(() => {
+    let total = 0;
+    let cortados = 0;
+    let inteiros = 0;
+    for (const entry of entries) {
+      for (const item of entry.itens ?? []) {
+        const isChicken =
+          hasChickenSides(item.produto_id) ||
+          item.produto_nome.toLowerCase().includes("frango");
+        if (!isChicken) {
+          continue;
+        }
+        total += item.quantidade;
+        const parsed = parseChickenObservation(item.observacoes);
+        if (parsed.cut === "Cortado") {
+          cortados += item.quantidade;
+        } else if (parsed.cut === "Inteiro") {
+          inteiros += item.quantidade;
+        }
+      }
+    }
+    return { total, cortados, inteiros };
+  }, [entries]);
 
   const counts = useMemo(() => {
     let delivery = 0;
@@ -107,6 +160,7 @@ export function QueuePage() {
     try {
       await next.action(entry.id);
       showToast(`Pedido #${entry.numero} atualizado.`, "success");
+      notifyOrdersUpdated();
       await loadQueue(false);
     } catch (err) {
       showToast(
@@ -115,6 +169,59 @@ export function QueuePage() {
       );
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function openQuickPayment(entry: QueueEntry, remainingCents: number) {
+    setPayEntry(entry);
+    setPayForma("pix");
+    setPayConfirmado(true);
+    setPayValor(centsToDecimalString(remainingCents).replace(".", ","));
+  }
+
+  async function handleQuickPayment(event: FormEvent) {
+    event.preventDefault();
+    if (!payEntry) {
+      return;
+    }
+    const decimal = parseUserMoneyInput(payValor);
+    if (!decimal || decimal === "0.00") {
+      showToast("Informe um valor válido maior que zero.", "error");
+      return;
+    }
+    setSavingPayment(true);
+    try {
+      await api.payments.create(payEntry.id, {
+        forma: payForma,
+        valor: decimal,
+        confirmado: payConfirmado,
+      });
+      setPayEntry(null);
+      notifyOrdersUpdated();
+      showToast(
+        payConfirmado
+          ? `Pagamento do pedido #${payEntry.numero} confirmado!`
+          : `Cartão na entrega registrado para o pedido #${payEntry.numero}!`,
+        "success"
+      );
+      await loadQueue(false);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Erro ao registrar pagamento.",
+        "error"
+      );
+    } finally {
+      setSavingPayment(false);
+    }
+  }
+
+  async function handleCopyJuma(entry: QueueEntry) {
+    const text = buildJumaDeliveryCopy(entry);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Dados do pedido #${entry.numero} copiados para a Juma!`, "success");
+    } catch {
+      showToast("Não foi possível copiar automaticamente.", "error");
     }
   }
 
@@ -140,6 +247,27 @@ export function QueuePage() {
           Atualizar fila
         </button>
       </div>
+
+      {/* Resumo consolidado de frangos na fila */}
+      {!loading && chickenSummary.total > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F5B82E]/70 bg-gradient-to-r from-[#FFF8E6] to-[#FFF3E6] px-4 py-3 text-sm">
+          <div className="flex items-center gap-2 font-extrabold text-[#23120B]">
+            <Flame className="h-4 w-4 text-[#EA580C]" />
+            <span>
+              Frangos na fila agora:{" "}
+              <strong className="tabular-nums text-[#C8281E]">{chickenSummary.total}</strong>
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span className="rounded-lg bg-white px-2.5 py-1 text-stone-800 shadow-2xs">
+              Cortados: <strong className="tabular-nums text-[#C8281E]">{chickenSummary.cortados}</strong>
+            </span>
+            <span className="rounded-lg bg-white px-2.5 py-1 text-stone-800 shadow-2xs">
+              Inteiros: <strong className="tabular-nums text-stone-900">{chickenSummary.inteiros}</strong>
+            </span>
+          </div>
+        </div>
+      ) : null}
 
       {/* Filtro rápido Delivery vs Retirada */}
       <div className="flex flex-wrap gap-2">
@@ -293,10 +421,24 @@ export function QueuePage() {
                         <span>{entry.cliente_nome || "Cliente não informado"}</span>
                       </div>
                       {entry.cliente_telefone ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
-                          <Phone className="h-3.5 w-3.5" />
-                          {entry.cliente_telefone}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
+                            <Phone className="h-3.5 w-3.5" />
+                            {entry.cliente_telefone}
+                          </span>
+                          {buildWhatsAppUrl(entry.cliente_telefone) ? (
+                            <a
+                              href={buildWhatsAppUrl(entry.cliente_telefone) ?? "#"}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Abrir conversa no WhatsApp"
+                              className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900 transition hover:bg-emerald-200"
+                            >
+                              <MessageCircle className="h-3 w-3" />
+                              WhatsApp
+                            </a>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
 
@@ -427,21 +569,47 @@ export function QueuePage() {
                     ) : null}
 
                     {lockedByPayment ? (
-                      <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-900">
-                        Sem pagamento registrado.{" "}
-                        <Link
-                          to={`/pedidos/${entry.id}`}
-                          className="font-extrabold underline hover:text-rose-950"
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-900">
+                        <span>
+                          Falta pagamento ({formatBRL(remainingCents)}) antes de liberar o pedido.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openQuickPayment(entry, remainingCents)}
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-extrabold text-white hover:bg-emerald-800"
                         >
-                          Registre o pagamento (ou Cartão na entrega)
-                        </Link>{" "}
-                        antes de liberar o pedido.
-                      </p>
+                          <CreditCard className="h-3.5 w-3.5" />
+                          Receber agora
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 </div>
 
-                <div className="px-5 pb-5">
+                <div className="space-y-2 px-5 pb-5">
+                  <div className="flex flex-wrap gap-2">
+                    {remainingCents > 0 && !hasAllowedCardOnDelivery && !lockedByPayment ? (
+                      <button
+                        type="button"
+                        onClick={() => openQuickPayment(entry, remainingCents)}
+                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100"
+                      >
+                        <CreditCard className="h-4 w-4" />
+                        Receber {formatBRL(remainingCents)}
+                      </button>
+                    ) : null}
+                    {isDelivery ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyJuma(entry)}
+                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-950 transition hover:bg-amber-100"
+                      >
+                        <Copy className="h-4 w-4" />
+                        Copiar p/ Juma
+                      </button>
+                    ) : null}
+                  </div>
+
                   {next ? (
                     <button
                       type="button"
@@ -462,6 +630,96 @@ export function QueuePage() {
           })}
         </div>
       )}
+
+      {/* Modal Rápido de Pagamento direto na Fila */}
+      <Modal
+        open={payEntry !== null}
+        onClose={() => setPayEntry(null)}
+        title={payEntry ? `Receber Pagamento — Pedido #${payEntry.numero}` : ""}
+        subtitle={
+          payEntry
+            ? `Cliente: ${payEntry.cliente_nome || "Não informado"} · Total: ${formatBRL(payEntry.valor_total ?? "0.00")}`
+            : undefined
+        }
+      >
+        {payEntry ? (
+          <form onSubmit={handleQuickPayment} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-stone-700">
+                Forma de pagamento
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(["pix", "cartao"] as const).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setPayForma(method)}
+                    className={`min-h-11 rounded-xl border text-sm font-bold transition ${
+                      payForma === method
+                        ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                    }`}
+                  >
+                    {getPaymentMethodLabel(method)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="queue-pay-valor" className="mb-1 block text-xs font-bold text-stone-700">
+                Valor (R$)
+              </label>
+              <input
+                id="queue-pay-valor"
+                type="text"
+                inputMode="decimal"
+                required
+                value={payValor}
+                onChange={(e) => setPayValor(e.target.value)}
+                placeholder="45,00"
+                className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#C8281E]"
+              />
+            </div>
+
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-sm font-semibold text-stone-800">
+              <input
+                type="checkbox"
+                checked={payConfirmado}
+                onChange={(e) => setPayConfirmado(e.target.checked)}
+                className="h-4 w-4 accent-[#C8281E]"
+              />
+              <span>
+                {payForma === "cartao" && payEntry.tipo_entrega === "delivery"
+                  ? "Já foi pago (desmarque se o motoboy vai levar maquininha na entrega)"
+                  : "Confirmar pagamento imediatamente"}
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPayEntry(null)}
+                className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingPayment}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-700 px-5 text-sm font-extrabold text-white hover:bg-emerald-800 disabled:opacity-60"
+              >
+                <Check className="h-4 w-4" />
+                {savingPayment
+                  ? "Salvando..."
+                  : payConfirmado
+                    ? "Confirmar Recebimento"
+                    : "Lançar Cartão na Entrega"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
     </div>
   );
 }

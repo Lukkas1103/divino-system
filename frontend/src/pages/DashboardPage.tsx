@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowRight,
   Boxes,
   Clock,
@@ -14,6 +15,7 @@ import { EmptyState, ErrorBanner } from "../components/States";
 import { DeliveryBadge, OrderStatusBadge } from "../components/StatusBadge";
 import { api, ApiError } from "../lib/api";
 import { formatTimeBR } from "../lib/datetime";
+import { onOrdersUpdated } from "../lib/events";
 import { formatBRL } from "../lib/money";
 import type { DashboardResponse, OrderStatus, QueueEntry } from "../types/api";
 
@@ -59,7 +61,13 @@ export function DashboardPage() {
     const timer = window.setInterval(() => {
       void loadData(false);
     }, 30000);
-    return () => window.clearInterval(timer);
+    const unsubscribe = onOrdersUpdated(() => {
+      void loadData(false);
+    });
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+    };
   }, [loadData]);
 
   const statusCounts = new Map<OrderStatus, number>();
@@ -135,6 +143,32 @@ export function DashboardPage() {
       </div>
 
       {error ? <ErrorBanner message={error} onRetry={() => void loadData(true)} /> : null}
+
+      {/* Alerta de estoque baixo (≤ 15 na frangueira e 0 congelados) */}
+      {!loading && dashboard && frangos.frangueira <= 15 && frangos.congelados === 0 ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-sm font-semibold text-amber-950 shadow-2xs"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-extrabold">Estoque de frangos baixo!</p>
+              <p className="text-xs font-semibold text-amber-900/90">
+                Temos apenas <strong>{frangos.frangueira}</strong> frango(s) na frangueira (
+                {frangos.sem_reserva} sem reserva) e <strong>nenhum congelado</strong> no freezer.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/estoque")}
+            className="min-h-10 rounded-xl bg-amber-700 px-3.5 text-xs font-extrabold text-white hover:bg-amber-800"
+          >
+            Abrir Estoque
+          </button>
+        </div>
+      ) : null}
 
       {/* Estoque de Frangos */}
       <section aria-labelledby="chicken-stock-heading" className="space-y-3">

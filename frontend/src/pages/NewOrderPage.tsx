@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, Search, UserPlus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  CreditCard,
+  MapPin,
+  Minus,
+  Plus,
+  Search,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { Modal } from "../components/Modal";
 import { ErrorBanner } from "../components/States";
 import { useToast } from "../context/ToastContext";
@@ -12,8 +23,9 @@ import {
   hasCutSelector,
   type ChickenCut,
 } from "../lib/chickenCut";
-import { buildTodaySaoPauloISO } from "../lib/datetime";
+import { buildTodaySaoPauloISO, getSaoPauloTimePlusMinutes } from "../lib/datetime";
 import { chickenUnitPrice, hasChickenSides } from "../lib/chickenSides";
+import { notifyOrdersUpdated } from "../lib/events";
 import {
   formatBRL,
   multiplyDecimalString,
@@ -23,10 +35,13 @@ import {
 import type {
   Customer,
   DeliveryType,
+  InitialPaymentInput,
   OrderOrigin,
   Product,
   StockAvailability,
 } from "../types/api";
+
+type PaymentChoice = "none" | "pix_paid" | "card_delivery";
 
 interface DraftCartItem {
   product: Product;
@@ -49,13 +64,17 @@ export function NewOrderPage() {
   const [clienteId, setClienteId] = useState<string>("");
   const [clienteNome, setClienteNome] = useState("");
   const [clienteTelefone, setClienteTelefone] = useState("");
-  const [customerFilter, setCustomerFilter] = useState("");
+  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
+  const [selectedCustomerLastAddress, setSelectedCustomerLastAddress] = useState<string | null>(
+    null
+  );
   const [origem, setOrigem] = useState<OrderOrigin>("presencial");
   const [tipoEntrega, setTipoEntrega] = useState<DeliveryType>("retirada");
   const [enderecoEntrega, setEnderecoEntrega] = useState("");
   const [taxaInput, setTaxaInput] = useState("0,00");
   const [horarioInput, setHorarioInput] = useState("");
   const [observacoes, setObservacoes] = useState("");
+  const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>("none");
   const [productSearch, setProductSearch] = useState("");
 
   const [cart, setCart] = useState<Record<string, DraftCartItem>>({});
@@ -111,17 +130,41 @@ export function NewOrderPage() {
     return map;
   }, [stockList]);
 
-  const filteredCustomers = useMemo(() => {
-    const q = customerFilter.trim().toLowerCase();
-    if (!q) {
-      return customers;
+  const chickenStockTotals = useMemo(() => {
+    let congelados = 0;
+    let frangueira = 0;
+    let semReserva = 0;
+    let hasChickenRows = false;
+    for (const row of stockList) {
+      if (row.tipo_estoque !== "frango") {
+        continue;
+      }
+      hasChickenRows = true;
+      if (row.local === "congelado") {
+        congelados += row.quantidade_fisica;
+      } else if (row.local === "frangueira") {
+        frangueira += row.quantidade_fisica;
+        semReserva += row.sem_reserva;
+      }
     }
-    return customers.filter(
-      (c) =>
-        c.nome.toLowerCase().includes(q) ||
-        (c.telefone ?? "").toLowerCase().includes(q)
-    );
-  }, [customers, customerFilter]);
+    return { congelados, frangueira, semReserva, hasChickenRows };
+  }, [stockList]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = clienteNome.trim().toLowerCase();
+    const digits = clienteNome.replace(/\D/g, "");
+    if (!q) {
+      return customers.slice(0, 6);
+    }
+    return customers
+      .filter(
+        (c) =>
+          c.nome.toLowerCase().includes(q) ||
+          (c.telefone ?? "").toLowerCase().includes(q) ||
+          (digits.length >= 3 && (c.telefone ?? "").replace(/\D/g, "").includes(digits))
+      )
+      .slice(0, 6);
+  }, [customers, clienteNome]);
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
@@ -256,16 +299,26 @@ export function NewOrderPage() {
     }
   }
 
-  function handleSelectExistingCustomer(id: string) {
-    setClienteId(id);
-    if (!id) {
-      return;
+  function handlePickCustomer(customer: Customer) {
+    setClienteId(customer.id);
+    setClienteNome(customer.nome);
+    setClienteTelefone(customer.telefone ?? "");
+    const lastAddr = (customer.ultimo_endereco ?? "").trim() || null;
+    setSelectedCustomerLastAddress(lastAddr);
+    if (lastAddr && !enderecoEntrega.trim()) {
+      setEnderecoEntrega(lastAddr);
+    } else if (lastAddr) {
+      setEnderecoEntrega(lastAddr);
     }
-    const found = customers.find((c) => c.id === id);
-    if (found) {
-      setClienteNome(found.nome);
-      setClienteTelefone(found.telefone ?? "");
-    }
+    setCustomerDropdownOpen(false);
+  }
+
+  function clearSelectedCustomer() {
+    setClienteId("");
+    setClienteNome("");
+    setClienteTelefone("");
+    setSelectedCustomerLastAddress(null);
+    setCustomerDropdownOpen(false);
   }
 
   async function submitOrder() {
@@ -315,6 +368,13 @@ export function NewOrderPage() {
       }
     }
 
+    let pagamentoInicial: InitialPaymentInput | null = null;
+    if (paymentChoice === "pix_paid") {
+      pagamentoInicial = { forma: "pix", confirmado: true };
+    } else if (paymentChoice === "card_delivery" && tipoEntrega === "delivery") {
+      pagamentoInicial = { forma: "cartao", confirmado: false };
+    }
+
     setSubmitting(true);
     try {
       const created = await api.orders.create({
@@ -339,12 +399,20 @@ export function NewOrderPage() {
           ...(hasChickenSides(item.product.id) ? { com_acompanhamentos: item.com_acompanhamentos } : {}),
         })),
         confirmar: true,
+        ...(pagamentoInicial ? { pagamento_inicial: pagamentoInicial } : {}),
       });
+      notifyOrdersUpdated();
+      const payLabel =
+        paymentChoice === "pix_paid"
+          ? " · PIX confirmado"
+          : paymentChoice === "card_delivery" && tipoEntrega === "delivery"
+            ? " · Cartão na entrega"
+            : "";
       showToast(
-        `Pedido #${created.numero} confirmado e estoque reservado!`,
+        `Pedido #${created.numero} confirmado e enviado para a Fila${payLabel}!`,
         "success"
       );
-      navigate(`/pedidos/${created.id}`);
+      navigate("/fila");
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Não foi possível criar o pedido.";
@@ -378,6 +446,40 @@ export function NewOrderPage() {
       ) : null}
 
       {submitError ? <ErrorBanner message={submitError} /> : null}
+
+      {!loading &&
+      chickenStockTotals.hasChickenRows &&
+      (chickenStockTotals.semReserva <= 0 ||
+        (chickenStockTotals.frangueira <= 15 && chickenStockTotals.congelados === 0)) ? (
+        <div
+          role="status"
+          className={`flex items-start gap-3 rounded-2xl border p-4 text-sm font-semibold ${
+            chickenStockTotals.semReserva <= 0
+              ? "border-rose-300 bg-rose-50 text-rose-950"
+              : "border-amber-300 bg-amber-50 text-amber-950"
+          }`}
+        >
+          <AlertTriangle
+            className={`mt-0.5 h-5 w-5 shrink-0 ${
+              chickenStockTotals.semReserva <= 0 ? "text-rose-700" : "text-amber-700"
+            }`}
+          />
+          <div>
+            {chickenStockTotals.semReserva <= 0 ? (
+              <p>
+                Sem frangos livres na frangueira ({chickenStockTotals.congelados} congelados no
+                freezer). Abasteça a frangueira antes de confirmar novos frangos.
+              </p>
+            ) : (
+              <p>
+                Estoque baixo: apenas <strong>{chickenStockTotals.frangueira}</strong> frango(s) na
+                frangueira ({chickenStockTotals.semReserva} sem reserva) e{" "}
+                <strong>0 congelados</strong> no freezer.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Coluna Esquerda: Dados + Itens */}
@@ -432,6 +534,15 @@ export function NewOrderPage() {
                         setTipoEntrega(opt.value);
                         if (opt.value === "retirada") {
                           setTaxaInput("0,00");
+                          if (paymentChoice === "card_delivery") {
+                            setPaymentChoice("none");
+                          }
+                        } else if (
+                          opt.value === "delivery" &&
+                          !enderecoEntrega.trim() &&
+                          selectedCustomerLastAddress
+                        ) {
+                          setEnderecoEntrega(selectedCustomerLastAddress);
                         }
                       }}
                       className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
@@ -447,12 +558,28 @@ export function NewOrderPage() {
               </div>
             </div>
 
-            {/* Cliente obrigatório */}
+            {/* Cliente obrigatório com autocomplete unificado */}
             <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="cliente-nome" className="text-sm font-bold text-stone-900">
-                  Dados do Cliente *
-                </label>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="cliente-nome" className="text-sm font-bold text-stone-900">
+                    Dados do Cliente *
+                  </label>
+                  {clienteId ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                      <Check className="h-3 w-3" />
+                      Cadastrado
+                      <button
+                        type="button"
+                        onClick={clearSelectedCustomer}
+                        aria-label="Limpar cliente selecionado"
+                        className="ml-0.5 rounded-full p-0.5 hover:bg-emerald-200"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   onClick={() => setNewCustomerOpen(true)}
@@ -464,22 +591,66 @@ export function NewOrderPage() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
+                <div className="relative">
                   <label
                     htmlFor="cliente-nome"
                     className="mb-1 block text-xs font-semibold text-stone-700"
                   >
-                    Nome do cliente *
+                    Nome do cliente * (digite para buscar ou cadastrar)
                   </label>
                   <input
                     id="cliente-nome"
                     type="text"
                     required
+                    autoComplete="off"
                     value={clienteNome}
-                    onChange={(e) => setClienteNome(e.target.value)}
-                    placeholder="Digite o nome do cliente..."
+                    onFocus={() => setCustomerDropdownOpen(true)}
+                    onBlur={() => {
+                      window.setTimeout(() => setCustomerDropdownOpen(false), 160);
+                    }}
+                    onChange={(e) => {
+                      setClienteNome(e.target.value);
+                      setClienteId("");
+                      setSelectedCustomerLastAddress(null);
+                      setCustomerDropdownOpen(true);
+                    }}
+                    placeholder="Buscar cadastrado ou digitar novo nome..."
                     className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
+
+                  {customerDropdownOpen && filteredCustomers.length > 0 ? (
+                    <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white py-1 shadow-lg">
+                      <p className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                        Clientes cadastrados
+                      </p>
+                      {filteredCustomers.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handlePickCustomer(c);
+                          }}
+                          className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm transition hover:bg-[#FFF5EC]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-stone-900">{c.nome}</span>
+                            {c.telefone ? (
+                              <span className="text-xs font-medium text-stone-500">
+                                {c.telefone}
+                              </span>
+                            ) : null}
+                          </div>
+                          {c.ultimo_endereco ? (
+                            <span className="inline-flex items-center gap-1 truncate text-xs text-amber-800">
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              {c.ultimo_endereco}
+                            </span>
+                          ) : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <div>
                   <label
@@ -498,31 +669,6 @@ export function NewOrderPage() {
                     className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
                 </div>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={customerFilter}
-                  onChange={(e) => setCustomerFilter(e.target.value)}
-                  placeholder="Buscar cliente já cadastrado..."
-                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#C8281E]"
-                />
-                <select
-                  id="cliente-select"
-                  aria-label="Selecionar cliente cadastrado"
-                  value={clienteId}
-                  onChange={(e) => handleSelectExistingCustomer(e.target.value)}
-                  className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs outline-none focus:border-[#C8281E]"
-                >
-                  <option value="">Ou escolha um cliente cadastrado ({filteredCustomers.length})</option>
-                  {filteredCustomers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                      {c.telefone ? ` (${c.telefone})` : ""}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
 
@@ -589,6 +735,47 @@ export function NewOrderPage() {
                       Limpar
                     </button>
                   ) : null}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setHorarioInput("")}
+                    className={`min-h-8 rounded-lg border px-2.5 text-xs font-bold transition ${
+                      !horarioInput
+                        ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                        : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                    }`}
+                  >
+                    Imediato
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHorarioInput(getSaoPauloTimePlusMinutes(30))}
+                    className="min-h-8 rounded-lg border border-stone-200 bg-stone-50 px-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100"
+                  >
+                    +30 min
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHorarioInput(getSaoPauloTimePlusMinutes(60))}
+                    className="min-h-8 rounded-lg border border-stone-200 bg-stone-50 px-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100"
+                  >
+                    +1h
+                  </button>
+                  {(["12:00", "12:30", "13:00"] as const).map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => setHorarioInput(slot)}
+                      className={`tabular-nums min-h-8 rounded-lg border px-2.5 text-xs font-bold transition ${
+                        horarioInput === slot
+                          ? "border-[#C8281E] bg-[#FFF3E6] text-[#C8281E]"
+                          : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      {slot}
+                    </button>
+                  ))}
                 </div>
                 <p className="mt-1 text-xs text-stone-500">
                   Deixe vazio para pedido imediato. Delivery agendado prepara 30 min antes.
@@ -847,6 +1034,79 @@ export function NewOrderPage() {
               </div>
             </div>
 
+            {/* Forma de Pagamento Integrada */}
+            <div className="space-y-2 border-t border-stone-200 pt-3">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-600">
+                <CreditCard className="h-3.5 w-3.5 text-[#C8281E]" />
+                Pagamento ({tipoEntrega === "delivery" ? "Delivery" : "Retirada"})
+              </p>
+
+              {tipoEntrega === "delivery" ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChoice("pix_paid")}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        paymentChoice === "pix_paid"
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      PIX (Já pago)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChoice("card_delivery")}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        paymentChoice === "card_delivery"
+                          ? "border-sky-600 bg-sky-50 text-sky-900"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      Cartão na Entrega
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChoice("none")}
+                    className={`min-h-9 w-full rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      paymentChoice === "none"
+                        ? "border-amber-400 bg-amber-50 text-amber-950"
+                        : "border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100"
+                    }`}
+                  >
+                    Aguardando comprovante PIX (confirmar depois)
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChoice("none")}
+                    className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      paymentChoice === "none"
+                        ? "border-amber-500 bg-amber-50 text-amber-950"
+                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                    }`}
+                  >
+                    Pagamento na Retirada
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChoice("pix_paid")}
+                    className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      paymentChoice === "pix_paid"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                    }`}
+                  >
+                    PIX (Já pago)
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2 pt-2">
               <button
                 type="button"
@@ -854,10 +1114,10 @@ export function NewOrderPage() {
                 onClick={() => void submitOrder()}
                 className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60"
               >
-                {submitting ? "Reservando pedido..." : "Confirmar e Reservar Pedido"}
+                {submitting ? "Reservando pedido..." : "Confirmar e Enviar para Fila"}
               </button>
               <p className="text-center text-xs text-stone-500">
-                Reserva o estoque na hora. Você pode editar itens ou dados depois.
+                Reserva o estoque na hora e abre direto a Fila de Preparação.
               </p>
             </div>
           </div>

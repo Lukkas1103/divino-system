@@ -3,6 +3,7 @@ import type {
   AuthUser,
   Customer,
   CustomerInput,
+  DailySummary,
   DashboardResponse,
   HealthResponse,
   ItemCreateInput,
@@ -296,8 +297,10 @@ export const api = {
   },
 
   orders: {
-    list: (status?: OrderStatus, limit = 100) =>
-      apiRequest<OrderSummary[]>(`/pedidos${buildQuery({ status, limit })}`),
+    list: (status?: OrderStatus, limit = 100, data?: string) =>
+      apiRequest<OrderSummary[]>(`/pedidos${buildQuery({ status, data, limit })}`),
+    dailySummary: (data?: string) =>
+      apiRequest<DailySummary>(`/pedidos/resumo-dia${buildQuery({ data })}`),
     get: (id: string) => apiRequest<OrderDetail>(`/pedidos/${id}`),
     create: (input: OrderCreateInput) =>
       apiRequest<OrderSummary>("/pedidos", { method: "POST", body: input }),
