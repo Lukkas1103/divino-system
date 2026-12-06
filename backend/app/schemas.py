@@ -107,6 +107,12 @@ class MovementCreate(InputModel):
         return self
 
 
+class StockZeroIn(InputModel):
+    produto_id: UUID | None = None
+    local: Place | None = None
+    motivo: str | None = Field(default=None, max_length=300)
+
+
 class ItemCreate(InputModel):
     produto_id: UUID
     quantidade: int = Field(gt=0)

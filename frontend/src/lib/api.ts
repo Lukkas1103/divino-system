@@ -24,6 +24,8 @@ import type {
   QueueEntry,
   StockAvailability,
   StockMovement,
+  StockZeroInput,
+  StockZeroResult,
 } from "../types/api";
 
 const STORAGE_KEY = "frangueira_auth_tokens";
@@ -277,6 +279,11 @@ export const api = {
       apiRequest<StockMovement>("/estoque/movimentacoes", {
         method: "POST",
         body: input,
+      }),
+    zero: (input?: StockZeroInput) =>
+      apiRequest<StockZeroResult>("/estoque/zerar", {
+        method: "POST",
+        body: input ?? {},
       }),
   },
 

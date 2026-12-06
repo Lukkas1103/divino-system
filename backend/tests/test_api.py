@@ -9,7 +9,7 @@ from app.common import SAO_PAULO
 from app.config import Settings, get_settings
 from app.db import get_conn
 from app.main import app
-from app.routers import orders, payments
+from app.routers import orders, payments, stock
 from fastapi.testclient import TestClient
 
 
@@ -350,5 +350,54 @@ def test_depart_and_conclude_require_payment_except_delivery_card(client, monkey
     assert res.status_code == 200
     assert res.json()["status"] == "concluido"
     assert updated_statuses == ["concluido"]
+
+
+def test_zero_stock_clears_available_units_and_preserves_reserved(client, monkeypatch):
+    prod_a, prod_b = uuid4(), uuid4()
+    moved = []
+
+    monkeypatch.setattr(
+        stock,
+        "fetch_all",
+        lambda _conn, _q, _p=(): [
+            {
+                "estoque_id": uuid4(),
+                "produto_id": prod_a,
+                "nome": "Frango Assado",
+                "local": "frangueira",
+                "quantidade_fisica": 10,
+                "reservados": 2,
+                "sem_reserva": 8,
+            },
+            {
+                "estoque_id": uuid4(),
+                "produto_id": prod_b,
+                "nome": "Feijão Tropeiro",
+                "local": "geral",
+                "quantidade_fisica": 5,
+                "reservados": 0,
+                "sem_reserva": 5,
+            },
+        ],
+    )
+
+    def fake_fetch_one(_conn, query, params=()):
+        assert "movimentar_estoque" in query
+        moved.append(params)
+        return {"id": uuid4()}
+
+    monkeypatch.setattr(stock, "fetch_one", fake_fetch_one)
+    res = client.post("/estoque/zerar", json={"motivo": "Fechamento do dia"})
+    assert res.status_code == 200
+    assert res.json() == {
+        "itens_zerados": 2,
+        "unidades_removidas": 13,
+        "unidades_mantidas_por_reserva": 2,
+    }
+    assert moved == [
+        (prod_a, "frangueira", 8, "Fechamento do dia"),
+        (prod_b, "geral", 5, "Fechamento do dia"),
+    ]
+
 
 

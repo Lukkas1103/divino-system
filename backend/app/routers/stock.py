@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.common import as_json, require_row
 from app.db import Connection, fetch_all, fetch_one, get_conn
-from app.schemas import MovementCreate, Place
+from app.schemas import MovementCreate, Place, StockZeroIn
 
 router = APIRouter(prefix="/estoque", tags=["estoque"])
 
@@ -87,3 +87,54 @@ def move_stock(payload: MovementCreate, conn: Connection = Depends(get_conn)):
         "Movimentação",
     )
     return as_json(row)
+
+
+@router.post("/zerar")
+def zero_stock(
+    payload: StockZeroIn | None = None,
+    conn: Connection = Depends(get_conn),
+):
+    req = payload or StockZeroIn()
+    motivo = (req.motivo or "").strip() or "Zerar estoque"
+    rows = fetch_all(
+        conn,
+        """SELECT d.estoque_id,
+                  d.produto_id,
+                  d.nome,
+                  d.local,
+                  d.quantidade_fisica,
+                  d.reservados,
+                  d.sem_reserva
+        FROM public.disponibilidade_estoque d
+        JOIN public.produtos produto ON produto.id = d.produto_id
+        WHERE produto.ativo
+          AND (%s::uuid IS NULL OR d.produto_id = %s)
+          AND (%s::text IS NULL OR d.local = %s)
+        ORDER BY d.nome, d.local""",
+        (req.produto_id, req.produto_id, req.local, req.local),
+    )
+
+    zerados = 0
+    unidades_removidas = 0
+    mantidos_por_reserva = 0
+
+    for row in rows:
+        available = int(row["sem_reserva"])
+        if available > 0:
+            fetch_one(
+                conn,
+                """SELECT public.movimentar_estoque(%s, %s, NULL, %s, 'ajuste', %s) AS id""",
+                (row["produto_id"], row["local"], available, motivo),
+            )
+            zerados += 1
+            unidades_removidas += available
+        if int(row["reservados"]) > 0:
+            mantidos_por_reserva += int(row["reservados"])
+
+    return as_json(
+        {
+            "itens_zerados": zerados,
+            "unidades_removidas": unidades_removidas,
+            "unidades_mantidas_por_reserva": mantidos_por_reserva,
+        }
+    )

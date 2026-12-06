@@ -122,6 +122,11 @@ describe("Operational pages", () => {
         motivo: null,
         criado_em: "2026-11-29T12:00:00-03:00",
       }),
+      zero: vi.fn().mockResolvedValue({
+        itens_zerados: 0,
+        unidades_removidas: 0,
+        unidades_mantidas_por_reserva: 0,
+      }),
     });
     vi.spyOn(api.products, "list").mockResolvedValueOnce([
       {

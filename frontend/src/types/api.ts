@@ -106,6 +106,18 @@ export interface MovementCreateInput {
   motivo: string | null;
 }
 
+export interface StockZeroInput {
+  produto_id?: string | null;
+  local?: Place | null;
+  motivo?: string | null;
+}
+
+export interface StockZeroResult {
+  itens_zerados: number;
+  unidades_removidas: number;
+  unidades_mantidas_por_reserva: number;
+}
+
 export interface Customer {
   id: string;
   nome: string;

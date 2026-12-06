@@ -7,6 +7,7 @@ import {
   PlusCircle,
   RefreshCw,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { Modal } from "../components/Modal";
 import { EmptyState, ErrorBanner } from "../components/States";
@@ -52,6 +53,11 @@ export function StockPage() {
   const [quantity, setQuantity] = useState("1");
   const [motivo, setMotivo] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const [zeroModalOpen, setZeroModalOpen] = useState(false);
+  const [zeroTarget, setZeroTarget] = useState<StockAvailability | null>(null);
+  const [zeroMotivo, setZeroMotivo] = useState("Fechamento do dia / Zerar estoque");
+  const [zeroing, setZeroing] = useState(false);
 
   const loadStock = useCallback(async () => {
     setLoading(true);
@@ -189,6 +195,63 @@ export function StockPage() {
     }
   }
 
+  const hasAvailableToZero = useMemo(
+    () => stock.some((row) => row.sem_reserva > 0),
+    [stock]
+  );
+
+  function openZeroModal(row: StockAvailability | null) {
+    setZeroTarget(row);
+    setZeroMotivo("Fechamento do dia / Zerar estoque");
+    setZeroModalOpen(true);
+  }
+
+  async function handleConfirmZero(event: FormEvent) {
+    event.preventDefault();
+    setZeroing(true);
+    try {
+      const res = await api.stock.zero(
+        zeroTarget
+          ? {
+              produto_id: zeroTarget.produto_id,
+              local: zeroTarget.local,
+              motivo: zeroMotivo.trim() || "Zerar estoque",
+            }
+          : {
+              motivo: zeroMotivo.trim() || "Zerar estoque",
+            }
+      );
+      setZeroModalOpen(false);
+      setZeroTarget(null);
+      if (res.unidades_removidas === 0) {
+        showToast(
+          res.unidades_mantidas_por_reserva > 0
+            ? "Nenhum saldo livre para zerar (apenas unidades reservadas em pedidos ativos)."
+            : "O estoque já está zerado.",
+          "info"
+        );
+      } else if (res.unidades_mantidas_por_reserva > 0) {
+        showToast(
+          `Estoque livre zerado (${res.unidades_removidas} un. removidas). ${res.unidades_mantidas_por_reserva} un. foram mantidas por estarem reservadas em pedidos ativos.`,
+          "warning"
+        );
+      } else {
+        showToast(
+          `Estoque zerado com sucesso (${res.unidades_removidas} un. removidas).`,
+          "success"
+        );
+      }
+      await loadStock();
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Falha ao zerar estoque.",
+        "error"
+      );
+    } finally {
+      setZeroing(false);
+    }
+  }
+
   const modalTitle: Record<ActionKind, string> = {
     transferencia: "Abastecer Frangueira (Congelado → Frangueira)",
     entrada: "Entrada de Estoque",
@@ -217,7 +280,7 @@ export function StockPage() {
       </div>
 
       {/* Ações rápidas */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => openMovementModal("transferencia")}
@@ -254,6 +317,15 @@ export function StockPage() {
           <SlidersHorizontal className="h-4 w-4 shrink-0" />
           Ajuste / Correção
         </button>
+        <button
+          type="button"
+          onClick={() => openZeroModal(null)}
+          disabled={loading || !hasAvailableToZero}
+          className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-rose-400 bg-rose-600 px-4 py-3 text-sm font-extrabold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50 lg:col-span-1"
+        >
+          <Trash2 className="h-4 w-4 shrink-0" />
+          Zerar Estoque
+        </button>
       </div>
 
       {error ? <ErrorBanner message={error} onRetry={() => void loadStock()} /> : null}
@@ -280,6 +352,7 @@ export function StockPage() {
                   <th className="px-4 py-3 text-right">Físico</th>
                   <th className="px-4 py-3 text-right">Reservados</th>
                   <th className="px-4 py-3 text-right">Sem reserva</th>
+                  <th className="px-4 py-3 text-right">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
@@ -300,6 +373,17 @@ export function StockPage() {
                     </td>
                     <td className="tabular-nums px-4 py-3 text-right font-extrabold text-emerald-800">
                       {row.sem_reserva}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={row.sem_reserva <= 0}
+                        onClick={() => openZeroModal(row)}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-800 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Zerar
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -484,6 +568,64 @@ export function StockPage() {
             </div>
           </form>
         ) : null}
+      </Modal>
+
+      {/* Modal confirmar Zerar Estoque */}
+      <Modal
+        open={zeroModalOpen}
+        onClose={() => setZeroModalOpen(false)}
+        title={
+          zeroTarget
+            ? `Zerar ${zeroTarget.nome} (${getPlaceLabel(zeroTarget.local)})?`
+            : "Zerar todo o estoque?"
+        }
+        subtitle={
+          zeroTarget
+            ? `Serão removidas ${zeroTarget.sem_reserva} unidade(s) sem reserva deste item. Unidades já reservadas em pedidos ativos não são apagadas.`
+            : "Todos os saldos disponíveis (sem reserva) de todos os produtos ativos serão zerados com registro no histórico. Reservas de pedidos ativos permanecem protegidas."
+        }
+      >
+        <form onSubmit={handleConfirmZero} className="space-y-4">
+          <div>
+            <label
+              htmlFor="zero-motivo"
+              className="mb-1 block text-xs font-semibold text-stone-700"
+            >
+              Motivo do zeramento
+            </label>
+            <input
+              id="zero-motivo"
+              type="text"
+              required
+              value={zeroMotivo}
+              onChange={(e) => setZeroMotivo(e.target.value)}
+              placeholder="Ex.: fechamento do dia, conferência de estoque"
+              className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#C8281E]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setZeroModalOpen(false)}
+              className="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={zeroing}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-rose-600 px-5 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+            >
+              <Trash2 className="h-4 w-4" />
+              {zeroing
+                ? "Zerando..."
+                : zeroTarget
+                  ? "Confirmar e zerar item"
+                  : "Confirmar e zerar tudo"}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
