@@ -169,7 +169,13 @@ export function downloadDailyReportPdf(
   doc.text(`Valor em Cartão: ${data.valorCartao}`, marginX, y);
   y += 5.5;
   doc.text(`Valor em Dinheiro: ${data.valorDinheiro}`, marginX, y);
-  y += 8;
+  y += 4;
+
+  // Linha divisória antes de Registros
+  doc.setDrawColor(234, 88, 12);
+  doc.setLineWidth(0.5);
+  doc.line(marginX, y, pageWidth - marginX, y);
+  y += 7;
 
   // Registros
   doc.setFont("helvetica", "bold");
