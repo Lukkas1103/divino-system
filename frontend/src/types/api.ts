@@ -12,7 +12,7 @@ export type OrderStatus =
   | "concluido"
   | "cancelado";
 export type ReservaStatus = "ativa" | "consumida" | "cancelada";
-export type PaymentMethod = "pix" | "cartao";
+export type PaymentMethod = "pix" | "cartao" | "dinheiro";
 export type PaymentStatus = "pendente" | "confirmado" | "cancelado" | "estornado";
 
 export interface AuthTokens {
@@ -230,6 +230,7 @@ export interface DailySummary {
   total_vendido: string;
   total_pix_confirmado: string;
   total_cartao_confirmado: string;
+  total_dinheiro_confirmado?: string;
   total_cartao_pendente: string;
   total_a_receber: string;
   frangos_vendidos: number;

@@ -5,7 +5,7 @@ import { EmptyState, ErrorBanner } from "../components/States";
 import { getStockTypeLabel } from "../components/StatusBadge";
 import { useToast } from "../context/ToastContext";
 import { api, ApiError } from "../lib/api";
-import { formatBRL, formatInputBRL, parseUserMoneyInput } from "../lib/money";
+import { formatBankMoneyInput, formatBRL, formatInputBRL, parseUserMoneyInput } from "../lib/money";
 import type { Product, StockType } from "../types/api";
 
 export function ProductsPage() {
@@ -62,7 +62,7 @@ export function ProductsPage() {
     setEditing(null);
     setNome("");
     setDescricao("");
-    setPreco("");
+    setPreco("0,00");
     setTipoEstoque("frango");
     setAtivo(true);
     setModalOpen(true);
@@ -295,11 +295,11 @@ export function ProductsPage() {
               <input
                 id="prod-preco"
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
                 required
                 value={preco}
-                onChange={(e) => setPreco(e.target.value)}
-                placeholder="45,00"
+                onChange={(e) => setPreco(formatBankMoneyInput(e.target.value))}
+                placeholder="0,00"
                 className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
               />
             </div>

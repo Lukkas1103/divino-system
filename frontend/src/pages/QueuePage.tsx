@@ -31,6 +31,7 @@ import { formatTimeBR, minutesUntil } from "../lib/datetime";
 import { notifyOrdersUpdated, onOrdersUpdated } from "../lib/events";
 import {
   centsToDecimalString,
+  formatBankMoneyInput,
   formatBRL,
   multiplyDecimalString,
   parseUserMoneyInput,
@@ -648,8 +649,15 @@ export function QueuePage() {
               <label className="mb-1.5 block text-xs font-bold text-stone-700">
                 Forma de pagamento
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(["pix", "cartao"] as const).map((method) => (
+              <div
+                className={`grid gap-2 ${
+                  payEntry.tipo_entrega === "retirada" ? "grid-cols-3" : "grid-cols-2"
+                }`}
+              >
+                {(payEntry.tipo_entrega === "retirada"
+                  ? (["pix", "cartao", "dinheiro"] as const)
+                  : (["pix", "cartao"] as const)
+                ).map((method) => (
                   <button
                     key={method}
                     type="button"
@@ -673,11 +681,11 @@ export function QueuePage() {
               <input
                 id="queue-pay-valor"
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
                 required
                 value={payValor}
-                onChange={(e) => setPayValor(e.target.value)}
-                placeholder="45,00"
+                onChange={(e) => setPayValor(formatBankMoneyInput(e.target.value))}
+                placeholder="0,00"
                 className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm outline-none focus:border-[#C8281E]"
               />
             </div>

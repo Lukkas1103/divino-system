@@ -17,6 +17,7 @@ import {
   parseChickenObservation,
 } from "../lib/chickenCut";
 import { isOrderDueForPrep } from "../components/PrepAlarmMonitor";
+import { buildDailyReportData } from "../lib/dailyReportPdf";
 import { buildJumaDeliveryCopy, buildWhatsAppUrl } from "../lib/whatsapp";
 
 const mockLogin = vi.fn();
@@ -408,5 +409,113 @@ describe("Operational pages", () => {
     expect(screen.getByText(/Frango Assado \+ Farofa \+ Batata/)).toBeInTheDocument();
     expect(screen.getByText("Cortado")).toBeInTheDocument();
     expect(screen.getByText(/R\. das Casuarinas, 2/)).toBeInTheDocument();
+  });
+
+  it("builds daily PDF report data sorted ascending by order number and separating chicken sides", () => {
+    const report = buildDailyReportData(
+      [
+        {
+          id: "o-2",
+          numero: 5,
+          cliente_id: null,
+          cliente_nome: "João",
+          origem: "whatsapp",
+          tipo_entrega: "delivery",
+          status: "cancelado",
+          endereco_entrega: "Rua X",
+          horario_agendado: null,
+          taxa_entrega: "10.00",
+          valor_total: "54.90",
+          valor_pago: "0.00",
+          observacoes: null,
+          criado_em: "2026-12-06T12:00:00-03:00",
+          confirmado_em: null,
+          inicio_preparacao_em: null,
+          cancelado_em: "2026-12-06T12:05:00-03:00",
+          itens: [
+            {
+              id: "i-cancel",
+              pedido_id: "o-2",
+              produto_id: "1a45100d-f496-48a7-b2b5-3fd138ab6924",
+              produto_nome: "Frango Assado",
+              quantidade: 1,
+              preco_unitario: "44.90",
+              com_acompanhamentos: true,
+              observacoes: "Inteiro",
+              reserva_status: "cancelada",
+              quantidade_reservada: 1,
+            },
+          ],
+        },
+        {
+          id: "o-1",
+          numero: 1,
+          cliente_id: null,
+          cliente_nome: "Ana",
+          origem: "presencial",
+          tipo_entrega: "retirada",
+          status: "concluido",
+          endereco_entrega: null,
+          horario_agendado: null,
+          taxa_entrega: "0.00",
+          valor_total: "82.90",
+          valor_pago: "82.90",
+          observacoes: null,
+          criado_em: "2026-12-06T11:00:00-03:00",
+          confirmado_em: "2026-12-06T11:00:00-03:00",
+          inicio_preparacao_em: "2026-12-06T11:01:00-03:00",
+          cancelado_em: null,
+          itens: [
+            {
+              id: "i-1",
+              pedido_id: "o-1",
+              produto_id: "1a45100d-f496-48a7-b2b5-3fd138ab6924",
+              produto_nome: "Frango Assado",
+              quantidade: 1,
+              preco_unitario: "44.90",
+              com_acompanhamentos: true,
+              observacoes: "Cortado",
+              reserva_status: "consumida",
+              quantidade_reservada: 1,
+            },
+            {
+              id: "i-2",
+              pedido_id: "o-1",
+              produto_id: "1a45100d-f496-48a7-b2b5-3fd138ab6924",
+              produto_nome: "Frango Assado",
+              quantidade: 1,
+              preco_unitario: "38.00",
+              com_acompanhamentos: false,
+              observacoes: "Inteiro",
+              reserva_status: "consumida",
+              quantidade_reservada: 1,
+            },
+          ],
+        },
+      ],
+      {
+        data: "2026-12-06",
+        total_pedidos: 1,
+        total_vendido: "82.90",
+        total_pix_confirmado: "44.90",
+        total_cartao_confirmado: "0.00",
+        total_dinheiro_confirmado: "38.00",
+        total_cartao_pendente: "0.00",
+        total_a_receber: "0.00",
+        frangos_vendidos: 2,
+      },
+      "2026-12-06"
+    );
+
+    expect(report.dateBR).toBe("06/12/2026");
+    expect(report.filename).toBe("fluxo-divino-frango-06-12-2026.pdf");
+    expect(report.soldItems).toEqual([
+      { label: "Frango Assado (c/ batata e farofa)", quantity: 1 },
+      { label: "Frango Assado (sem batata e farofa)", quantity: 1 },
+    ]);
+    expect(report.rows.map((r) => r.numero)).toEqual([1, 5]);
+    expect(report.rows[0].entrega).toBe("Retirada");
+    expect(report.rows[1].entrega).toBe("Delivery");
+    expect(report.valorDinheiro).toContain("38,00");
   });
 });

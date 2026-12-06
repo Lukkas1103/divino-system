@@ -67,6 +67,7 @@ const MOVEMENT_META: Record<MovementType, { label: string; classes: string }> = 
 const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   pix: "Pix",
   cartao: "Cartão",
+  dinheiro: "Dinheiro",
 };
 
 const RESERVA_LABEL: Record<ReservaStatus, { label: string; classes: string }> = {

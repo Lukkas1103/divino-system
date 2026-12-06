@@ -40,6 +40,7 @@ import {
 import { notifyOrdersUpdated } from "../lib/events";
 import {
   centsToDecimalString,
+  formatBankMoneyInput,
   formatBRL,
   multiplyDecimalString,
   parseUserMoneyInput,
@@ -866,7 +867,9 @@ export function OrderDetailPage() {
           <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
             <div className="flex items-center gap-2">
               <CreditCard className="h-5 w-5 text-[#C8281E]" />
-              <h2 className="text-base font-bold text-stone-900">Pagamentos (Pix / Cartão)</h2>
+              <h2 className="text-base font-bold text-stone-900">
+                Pagamentos ({order.tipo_entrega === "retirada" ? "Pix / Cartão / Dinheiro" : "Pix / Cartão"})
+              </h2>
             </div>
 
             {isDraft ? (
@@ -904,8 +907,15 @@ export function OrderDetailPage() {
                     <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
                       Registrar Pagamento
                     </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(["pix", "cartao"] as const).map((forma) => (
+                    <div
+                      className={`grid gap-2 ${
+                        order.tipo_entrega === "retirada" ? "grid-cols-3" : "grid-cols-2"
+                      }`}
+                    >
+                      {(order.tipo_entrega === "retirada"
+                        ? (["pix", "cartao", "dinheiro"] as const)
+                        : (["pix", "cartao"] as const)
+                      ).map((forma) => (
                         <button
                           key={forma}
                           type="button"
@@ -928,9 +938,9 @@ export function OrderDetailPage() {
                       <input
                         id="pay-valor"
                         type="text"
-                        inputMode="decimal"
+                        inputMode="numeric"
                         value={payValor}
-                        onChange={(e) => setPayValor(e.target.value)}
+                        onChange={(e) => setPayValor(formatBankMoneyInput(e.target.value))}
                         placeholder="0,00"
                         className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#C8281E]"
                       />
@@ -1133,9 +1143,9 @@ export function OrderDetailPage() {
                 <label className="mb-1 block text-xs font-semibold text-stone-700">Taxa (R$)</label>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   value={editTaxa}
-                  onChange={(e) => setEditTaxa(e.target.value)}
+                  onChange={(e) => setEditTaxa(formatBankMoneyInput(e.target.value))}
                   className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm"
                 />
               </div>

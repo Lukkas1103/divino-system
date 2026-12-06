@@ -14,7 +14,7 @@ def add_payment(order_id: UUID, payload: PaymentCreate, conn: Connection = Depen
     order = require_row(
         fetch_one(
             conn,
-            "SELECT id, status, valor_total FROM public.pedidos WHERE id = %s FOR UPDATE",
+            "SELECT id, status, tipo_entrega, valor_total FROM public.pedidos WHERE id = %s FOR UPDATE",
             (order_id,),
         ),
         "Pedido",
@@ -23,6 +23,11 @@ def add_payment(order_id: UUID, payload: PaymentCreate, conn: Connection = Depen
         raise HTTPException(
             status_code=409,
             detail="Registre pagamento somente em pedidos confirmados e ativos",
+        )
+    if payload.forma == "dinheiro" and order["tipo_entrega"] != "retirada":
+        raise HTTPException(
+            status_code=422,
+            detail="Pagamento em dinheiro disponível apenas para retirada na loja",
         )
     committed = fetch_one(
         conn,

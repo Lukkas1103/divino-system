@@ -497,6 +497,7 @@ def daily_summary(
             SELECT
                 COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'confirmado' AND pg.forma = 'pix'), 0) AS total_pix_confirmado,
                 COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'confirmado' AND pg.forma = 'cartao'), 0) AS total_cartao_confirmado,
+                COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'confirmado' AND pg.forma = 'dinheiro'), 0) AS total_dinheiro_confirmado,
                 COALESCE(SUM(pg.valor) FILTER (WHERE pg.status = 'pendente' AND pg.forma = 'cartao'), 0) AS total_cartao_pendente
             FROM public.pagamentos pg
             JOIN pedidos_dia pd ON pd.id = pg.pedido_id
@@ -513,11 +514,13 @@ def daily_summary(
             COALESCE((SELECT SUM(valor_total) FROM pedidos_dia), 0) AS total_vendido,
             pg.total_pix_confirmado,
             pg.total_cartao_confirmado,
+            pg.total_dinheiro_confirmado,
             pg.total_cartao_pendente,
             GREATEST(
                 COALESCE((SELECT SUM(valor_total) FROM pedidos_dia), 0)
                 - pg.total_pix_confirmado
-                - pg.total_cartao_confirmado,
+                - pg.total_cartao_confirmado
+                - pg.total_dinheiro_confirmado,
                 0
             ) AS total_a_receber,
             fr.frangos_vendidos
@@ -540,6 +543,15 @@ def create_order(payload: OrderCreate, conn: Connection = Depends(get_conn)):
         raise HTTPException(
             status_code=422,
             detail="Pagamento inicial só pode ser registrado ao confirmar o pedido",
+        )
+    if (
+        payload.pagamento_inicial is not None
+        and payload.pagamento_inicial.forma == "dinheiro"
+        and payload.tipo_entrega != "retirada"
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Pagamento em dinheiro disponível apenas para retirada na loja",
         )
 
     resolved_customer_id = _resolve_and_validate_customer(

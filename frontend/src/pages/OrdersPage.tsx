@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  Download,
   Edit3,
   Flame,
   MapPin,
@@ -38,8 +39,10 @@ import {
   getSaoPauloDateString,
 } from "../lib/datetime";
 import { notifyOrdersUpdated } from "../lib/events";
+import { downloadDailyReportPdf } from "../lib/dailyReportPdf";
 import {
   centsToDecimalString,
+  formatBankMoneyInput,
   formatBRL,
   multiplyDecimalString,
   parseUserMoneyInput,
@@ -176,6 +179,7 @@ export function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [confirmingCardOrderId, setConfirmingCardOrderId] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Modal rápido de pagamento direto na tela de Pedidos
   const [payOrder, setPayOrder] = useState<OrderSummary | null>(null);
@@ -327,6 +331,29 @@ export function OrdersPage() {
     }
   }
 
+  async function handleDownloadPdf() {
+    if (exportingPdf) {
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const targetDay = dateFilter === "all" ? todayDate : dateFilter;
+      const [dayOrders, daySummary] = await Promise.all([
+        api.orders.list(undefined, 200, targetDay),
+        api.orders.dailySummary(targetDay),
+      ]);
+      downloadDailyReportPdf(dayOrders, daySummary, targetDay);
+      showToast(`PDF do fluxo de ${formatDateOnlyBR(targetDay)} baixado!`, "success");
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : "Não foi possível gerar o PDF do dia.",
+        "error"
+      );
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -363,9 +390,9 @@ export function OrdersPage() {
       {dailySummary ? (
         <section
           aria-label="Resumo financeiro do dia"
-          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-5"
         >
-          <div className="rounded-2xl border border-[#F4DFD1] bg-white p-4 shadow-2xs">
+          <div className="col-span-2 rounded-2xl border border-[#F4DFD1] bg-white p-4 shadow-2xs lg:col-span-1">
             <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
               Vendido ({dateFilter === "all" || dateFilter === todayDate ? "Hoje" : formatDateOnlyBR(dateFilter)})
             </p>
@@ -400,6 +427,16 @@ export function OrdersPage() {
               {formatBRL(dailySummary.total_cartao_confirmado)}
             </p>
             <p className="mt-1 text-xs font-semibold text-sky-800/80">Maquininha confirmada</p>
+          </div>
+
+          <div className="rounded-2xl border border-lime-300 bg-lime-50/70 p-4 shadow-2xs">
+            <p className="text-xs font-bold uppercase tracking-wider text-lime-900">
+              Recebido Dinheiro
+            </p>
+            <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-lime-950">
+              {formatBRL(dailySummary.total_dinheiro_confirmado ?? "0.00")}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-lime-900/80">Caixa balcão</p>
           </div>
 
           <div
@@ -884,13 +921,24 @@ export function OrdersPage() {
           {/* SEÇÃO 2: LISTA / TABELA COMPACTA (Saiu para entrega, Concluídos e Cancelados já sem pendências) */}
           {bottomListOrders.length > 0 ? (
             <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold text-stone-900">
-                  Concluídos e Cancelados ({bottomListOrders.length})
-                </h2>
-                <span className="text-xs text-stone-500">
-                  Pedidos já entregues/finalizados sem pendência
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-stone-900">
+                    Concluídos e Cancelados ({bottomListOrders.length})
+                  </h2>
+                  <span className="text-xs text-stone-500">
+                    Pedidos já entregues/finalizados sem pendência
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={exportingPdf}
+                  onClick={() => void handleDownloadPdf()}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#C8281E] bg-white px-4 py-2 text-xs font-extrabold text-[#C8281E] shadow-2xs transition hover:bg-[#FFF3E6] disabled:opacity-60 sm:text-sm"
+                >
+                  <Download className="h-4 w-4" />
+                  {exportingPdf ? "Gerando PDF..." : "Baixar PDF do dia"}
+                </button>
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-[#F4DFD1] bg-white shadow-[0_2px_10px_-3px_rgba(154,42,18,0.06)]">
@@ -1028,8 +1076,15 @@ export function OrdersPage() {
       >
         {payOrder ? (
           <form onSubmit={handleQuickPayment} className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
-              {(["pix", "cartao"] as const).map((forma) => (
+            <div
+              className={`grid gap-2 ${
+                payOrder.tipo_entrega === "retirada" ? "grid-cols-3" : "grid-cols-2"
+              }`}
+            >
+              {(payOrder.tipo_entrega === "retirada"
+                ? (["pix", "cartao", "dinheiro"] as const)
+                : (["pix", "cartao"] as const)
+              ).map((forma) => (
                 <button
                   key={forma}
                   type="button"
@@ -1052,10 +1107,10 @@ export function OrdersPage() {
               <input
                 id="quick-pay-val"
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
                 required
                 value={payValor}
-                onChange={(e) => setPayValor(e.target.value)}
+                onChange={(e) => setPayValor(formatBankMoneyInput(e.target.value))}
                 className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
               />
             </div>

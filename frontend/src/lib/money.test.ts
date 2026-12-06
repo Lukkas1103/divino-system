@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   centsToDecimalString,
   decimalStringToCents,
+  formatBankMoneyInput,
   formatBRL,
   multiplyDecimalString,
   parseUserMoneyInput,
@@ -34,5 +35,14 @@ describe("money utilities", () => {
 
   it("formats BRL currency", () => {
     expect(formatBRL("45.50")).toContain("45,50");
+  });
+
+  it("formats bank-style right-to-left money typing", () => {
+    expect(formatBankMoneyInput("0,001")).toBe("0,01");
+    expect(formatBankMoneyInput("0,010")).toBe("0,10");
+    expect(formatBankMoneyInput("0,100")).toBe("1,00");
+    expect(formatBankMoneyInput("1,000")).toBe("10,00");
+    expect(formatBankMoneyInput("10,0")).toBe("1,00");
+    expect(formatBankMoneyInput("")).toBe("0,00");
   });
 });

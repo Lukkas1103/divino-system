@@ -127,7 +127,7 @@ class ItemPatch(InputModel):
 
 
 class InitialPaymentCreate(InputModel):
-    forma: Literal["pix", "cartao"]
+    forma: Literal["pix", "cartao", "dinheiro"]
     confirmado: bool = False
 
 
@@ -171,7 +171,7 @@ class OrderPatch(InputModel):
 
 
 class PaymentCreate(InputModel):
-    forma: Literal["pix", "cartao"]
+    forma: Literal["pix", "cartao", "dinheiro"]
     valor: PositiveMoney
     confirmado: bool = False
 

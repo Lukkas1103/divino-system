@@ -27,6 +27,7 @@ import { buildTodaySaoPauloISO, getSaoPauloTimePlusMinutes } from "../lib/dateti
 import { chickenUnitPrice, hasChickenSides } from "../lib/chickenSides";
 import { notifyOrdersUpdated } from "../lib/events";
 import {
+  formatBankMoneyInput,
   formatBRL,
   multiplyDecimalString,
   parseUserMoneyInput,
@@ -41,7 +42,7 @@ import type {
   StockAvailability,
 } from "../types/api";
 
-type PaymentChoice = "none" | "pix_paid" | "card_delivery";
+type PaymentChoice = "none" | "pix_paid" | "cash_paid" | "card_delivery";
 
 interface DraftCartItem {
   product: Product;
@@ -371,6 +372,8 @@ export function NewOrderPage() {
     let pagamentoInicial: InitialPaymentInput | null = null;
     if (paymentChoice === "pix_paid") {
       pagamentoInicial = { forma: "pix", confirmado: true };
+    } else if (paymentChoice === "cash_paid" && tipoEntrega === "retirada") {
+      pagamentoInicial = { forma: "dinheiro", confirmado: true };
     } else if (paymentChoice === "card_delivery" && tipoEntrega === "delivery") {
       pagamentoInicial = { forma: "cartao", confirmado: false };
     }
@@ -405,9 +408,11 @@ export function NewOrderPage() {
       const payLabel =
         paymentChoice === "pix_paid"
           ? " · PIX confirmado"
-          : paymentChoice === "card_delivery" && tipoEntrega === "delivery"
-            ? " · Cartão na entrega"
-            : "";
+          : paymentChoice === "cash_paid" && tipoEntrega === "retirada"
+            ? " · Dinheiro confirmado"
+            : paymentChoice === "card_delivery" && tipoEntrega === "delivery"
+              ? " · Cartão na entrega"
+              : "";
       showToast(
         `Pedido #${created.numero} confirmado e enviado para a Fila${payLabel}!`,
         "success"
@@ -537,12 +542,13 @@ export function NewOrderPage() {
                           if (paymentChoice === "card_delivery") {
                             setPaymentChoice("none");
                           }
-                        } else if (
-                          opt.value === "delivery" &&
-                          !enderecoEntrega.trim() &&
-                          selectedCustomerLastAddress
-                        ) {
-                          setEnderecoEntrega(selectedCustomerLastAddress);
+                        } else {
+                          if (paymentChoice === "cash_paid") {
+                            setPaymentChoice("none");
+                          }
+                          if (!enderecoEntrega.trim() && selectedCustomerLastAddress) {
+                            setEnderecoEntrega(selectedCustomerLastAddress);
+                          }
                         }
                       }}
                       className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition ${
@@ -700,9 +706,9 @@ export function NewOrderPage() {
                   <input
                     id="taxa-entrega"
                     type="text"
-                    inputMode="decimal"
+                    inputMode="numeric"
                     value={taxaInput}
-                    onChange={(e) => setTaxaInput(e.target.value)}
+                    onChange={(e) => setTaxaInput(formatBankMoneyInput(e.target.value))}
                     placeholder="0,00"
                     className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm outline-none focus:border-[#C8281E]"
                   />
@@ -1080,28 +1086,41 @@ export function NewOrderPage() {
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChoice("pix_paid")}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        paymentChoice === "pix_paid"
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      PIX (Já pago)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChoice("cash_paid")}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        paymentChoice === "cash_paid"
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      Dinheiro (Já pago)
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setPaymentChoice("none")}
-                    className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    className={`min-h-9 w-full rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       paymentChoice === "none"
                         ? "border-amber-500 bg-amber-50 text-amber-950"
-                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                        : "border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100"
                     }`}
                   >
-                    Pagamento na Retirada
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentChoice("pix_paid")}
-                    className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                      paymentChoice === "pix_paid"
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
-                    }`}
-                  >
-                    PIX (Já pago)
+                    Pagamento na Retirada (cobrar no balcão)
                   </button>
                 </div>
               )}

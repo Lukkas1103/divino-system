@@ -89,3 +89,19 @@ export function formatInputBRL(value: string | null | undefined): string {
   }
   return centsToDecimalString(cents).replace(".", ",");
 }
+
+/**
+ * Máscara de dinheiro estilo app de banco (digitação dos centavos para a esquerda).
+ * Ex.: "1" -> "0,01", "10" -> "0,10", "100" -> "1,00", "1000" -> "10,00".
+ */
+export function formatBankMoneyInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 9);
+  if (!digits) {
+    return "0,00";
+  }
+  const cents = Number.parseInt(digits, 10);
+  if (!Number.isSafeInteger(cents) || cents <= 0) {
+    return "0,00";
+  }
+  return centsToDecimalString(cents).replace(".", ",");
+}
