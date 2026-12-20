@@ -101,7 +101,11 @@ export function OrderDetailPage() {
 
   // Pagamento
   const [payForma, setPayForma] = useState<PaymentMethod>("pix");
-  const [payValor, setPayValor] = useState("");
+  const [payValorManual, setPayValorManual] = useState<{
+    orderId: string;
+    remainingCents: number;
+    value: string;
+  } | null>(null);
   const [payConfirmado, setPayConfirmado] = useState(true);
 
   const loadOrder = useCallback(async () => {
@@ -149,6 +153,18 @@ export function OrderDetailPage() {
     return subtractCents(order.valor_total, order.valor_pago);
   }, [order]);
 
+  // Derive the suggestion from the current balance, not from the first load.
+  // A partial payment typed by the user applies only to that order and balance.
+  const payValor =
+    payValorManual && payValorManual.orderId === order?.id &&
+    payValorManual.remainingCents === remainingCents
+      ? payValorManual.value
+      : centsToDecimalString(remainingCents).replace(".", ",");
+
+  useEffect(() => {
+    setPayValorManual(null);
+  }, [order?.id, remainingCents]);
+
   const pendingCardCents = useMemo(() => {
     if (!order) {
       return 0;
@@ -174,12 +190,6 @@ export function OrderDetailPage() {
     }
     return remainingCents <= 0;
   }, [order, remainingCents, pendingCardCents]);
-
-  useEffect(() => {
-    if (order && order.status !== "rascunho" && remainingCents > 0 && !payValor) {
-      setPayValor(centsToDecimalString(remainingCents).replace(".", ","));
-    }
-  }, [order, remainingCents, payValor]);
 
   const openEditOrder = useCallback(() => {
     if (!order) {
@@ -417,7 +427,7 @@ export function OrderDetailPage() {
 
   async function handleCreatePayment(event: FormEvent) {
     event.preventDefault();
-    if (!order) {
+    if (!order || busyAction) {
       return;
     }
     const decimal = parseUserMoneyInput(payValor);
@@ -432,7 +442,7 @@ export function OrderDetailPage() {
         valor: decimal,
         confirmado: payConfirmado,
       });
-      setPayValor("");
+      setPayValorManual(null);
       notifyOrdersUpdated();
       await loadOrder();
       showToast("Pagamento registrado.", "success");
@@ -940,7 +950,11 @@ export function OrderDetailPage() {
                         type="text"
                         inputMode="numeric"
                         value={payValor}
-                        onChange={(e) => setPayValor(formatBankMoneyInput(e.target.value))}
+                        onChange={(e) => setPayValorManual({
+                          orderId: order.id,
+                          remainingCents,
+                          value: formatBankMoneyInput(e.target.value),
+                        })}
                         placeholder="0,00"
                         className="tabular-nums min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#C8281E]"
                       />
@@ -960,7 +974,7 @@ export function OrderDetailPage() {
 
                     <button
                       type="submit"
-                      disabled={busyAction === "add-payment"}
+                      disabled={busyAction !== null}
                       className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C8281E] to-[#EA580C] px-4 text-sm font-bold text-white hover:brightness-105 disabled:opacity-60"
                     >
                       <Check className="h-4 w-4" />
